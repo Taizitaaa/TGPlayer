@@ -133,10 +133,13 @@ class SourceActivity : AppCompatActivity() {
     private suspend fun verifyAndSave(input: SourceConfig): String? {
         var cfg = input
         var ua: String? = null
-        val error = validate(cfg) { ua = it }
+        var resolved: String? = null
+        val error = validate(cfg, { ua = it }, { resolved = it })
         if (error != null) return error
         // se só funcionou com outro User-Agent, guarda (o player também vai usar)
         if (cfg.userAgent.isBlank() && !ua.isNullOrBlank()) cfg = cfg.copy(userAgent = ua!!)
+        if (cfg.type == SourceType.XTREAM && !resolved.isNullOrBlank() && resolved != cfg.server)
+            cfg = cfg.copy(server = resolved!!)      // http/https que funcionou
         store.save(cfg)
         return null
     }
@@ -199,7 +202,11 @@ class SourceActivity : AppCompatActivity() {
         return Triple("${u.scheme}://${u.host}$port", user, pass)
     }
 
-    private suspend fun validate(c: SourceConfig, onUa: (String?) -> Unit = {}): String? = try {
+    private suspend fun validate(
+        c: SourceConfig,
+        onUa: (String?) -> Unit = {},
+        onServer: (String) -> Unit = {}
+    ): String? = try {
         val http = OkHttpClient.Builder().addInterceptor { ch ->
             val req = ch.request()
             // só define o UA padrão se a requisição não trouxe um (o XtreamApi testa alternativos)
@@ -211,7 +218,7 @@ class SourceActivity : AppCompatActivity() {
         when (c.type) {
             SourceType.XTREAM ->
                 XtreamApi(c.server, c.user, c.pass, http).let { api ->
-                    if (api.authenticate()) { onUa(api.workingUa); null }
+                    if (api.authenticate()) { onUa(api.workingUa); onServer(api.resolvedServer); null }
                     else "Servidor, usuário ou senha incorretos."
                 }
             SourceType.M3U_URL -> {

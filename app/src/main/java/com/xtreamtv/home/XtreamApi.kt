@@ -2,6 +2,7 @@ package com.xtreamtv.home
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.IOException
@@ -14,18 +15,29 @@ import org.json.JSONObject
  * [server] sem barra final, ex.: http://servidor.com:8080
  */
 class XtreamApi(
-    private val server: String,
+    server: String,
     private val user: String,
     private val pass: String,
     private val http: OkHttpClient = OkHttpClient(),
     private val hls: Boolean = true
 ) {
+    /** Servidor em uso. Pode virar a versão http/https que funcionou (veja [authenticate]). */
+    private var base: String = server.trimEnd('/')
+    val resolvedServer: String get() = base
+
     private fun url(action: String, extra: String = "") =
-        "${server.trimEnd('/')}/player_api.php?username=$user&password=$pass&action=$action$extra"
+        "$base/player_api.php?username=$user&password=$pass&action=$action$extra"
 
     /** User-Agent que funcionou com o servidor (vazio = o padrão do cliente HTTP). */
     var workingUa: String? = null
         private set
+
+    /** Resposta crua: texto, código HTTP e endereço final (sem usuário/senha). */
+    private class Fetched(val body: String, val code: Int, val where: String)
+
+    private var lastFetch: Fetched? = null
+
+    private fun Fetched.isHtml() = body.trimStart().startsWith("<")
 
     /**
      * Baixa o texto da URL. Alguns painéis (ou proxies tipo Cloudflare) devolvem uma página HTML
@@ -33,17 +45,37 @@ class XtreamApi(
      */
     private suspend fun fetch(u: String): String = withContext(Dispatchers.IO) {
         val candidates = (listOfNotNull(workingUa) + UA_FALLBACKS).distinct()
-        var last = ""
+        var last: Fetched? = null
         for (ua in candidates) {
             val req = Request.Builder().url(u).apply { if (ua.isNotEmpty()) header("User-Agent", ua) }.build()
-            val body = http.newCall(req).execute().use { it.body?.string().orEmpty() }
-            last = body
-            if (!body.trimStart().startsWith("<")) {   // não é HTML: serve
+            val f = http.newCall(req).execute().use { r ->
+                val h = r.request.url
+                val port = if (h.port != HttpUrl.defaultPort(h.scheme)) ":${h.port}" else ""
+                Fetched(r.body?.string().orEmpty(), r.code, "${h.scheme}://${h.host}$port${h.encodedPath}")
+            }
+            last = f
+            if (!f.isHtml()) {                    // não é HTML: serve
                 workingUa = ua
-                return@withContext body
+                lastFetch = f
+                return@withContext f.body
             }
         }
-        last
+        lastFetch = last
+        last?.body.orEmpty()
+    }
+
+    /** Resumo curto de uma página HTML recebida: título ou começo do texto. */
+    private fun htmlHint(body: String): String {
+        val title = Regex("<title[^>]*>(.*?)</title>", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+            .find(body)?.groupValues?.get(1)
+        val raw = title ?: body.replace(Regex("<[^>]*>"), " ")
+        return raw.replace(Regex("\\s+"), " ").trim().take(80)
+    }
+
+    private fun swapScheme(s: String) = when {
+        s.startsWith("https://", true) -> "http://" + s.substring(8)
+        s.startsWith("http://", true) -> "https://" + s.substring(7)
+        else -> s
     }
 
     private fun looksLikeHtml(body: String) = body.trimStart().startsWith("<")
@@ -57,11 +89,14 @@ class XtreamApi(
     private suspend fun getObject(u: String, strict: Boolean = false): JSONObject {
         val body = fetch(u).trim()
         if (looksLikeHtml(body)) {
-            if (strict) throw IOException(
-                "o endereço respondeu uma página da web em vez da API do Xtream. " +
-                    "Confira o servidor e a porta (ex.: http://servidor.com:8080, sem /c nem /get.php) " +
-                    "ou se o provedor bloqueia este app."
-            )
+            if (strict) {
+                val f = lastFetch
+                throw IOException(
+                    "o servidor respondeu uma página da web (HTTP ${f?.code}) em vez da API do Xtream.\n" +
+                        "Endereço: ${f?.where}\nA página diz: \"${htmlHint(body)}\"\n" +
+                        "Confira se o servidor e a porta são os do painel (sem /c nem /get.php)."
+                )
+            }
             return JSONObject()
         }
         return try {
@@ -78,10 +113,21 @@ class XtreamApi(
     private fun categoryNames(arr: JSONArray) =
         arr.objects().associate { it.str("category_id") to it.str("category_name") }
 
-    /** Testa servidor, usuário e senha. */
+    /** Testa servidor, usuário e senha. Se o endereço só responder com http↔https trocado, passa a usá-lo. */
     suspend fun authenticate(): Boolean {
-        val o = getObject("${server.trimEnd('/')}/player_api.php?username=$user&password=$pass", strict = true)
-        return o.optJSONObject("user_info")?.optString("auth") == "1"
+        val first = base
+        var error: IOException? = null
+        for (candidate in listOf(first, swapScheme(first)).distinct()) {
+            base = candidate
+            try {
+                val o = getObject("$base/player_api.php?username=$user&password=$pass", strict = true)
+                return o.optJSONObject("user_info")?.optString("auth") == "1"
+            } catch (e: IOException) {
+                if (error == null) error = e          // guarda o diagnóstico do endereço digitado
+            }
+        }
+        base = first
+        throw error ?: IOException("sem resposta do servidor.")
     }
 
     // ---------- Ao Vivo ----------
@@ -93,7 +139,7 @@ class XtreamApi(
                 title = it.str("name"),
                 subtitle = cats[it.str("category_id")].orEmpty(),
                 imageUrl = it.str("stream_icon").ifBlank { null },
-                payload = StreamRef("${server.trimEnd('/')}/live/$user/$pass/${it.str("stream_id")}.${if (hls) "m3u8" else "ts"}")
+                payload = StreamRef("$base/live/$user/$pass/${it.str("stream_id")}.${if (hls) "m3u8" else "ts"}")
             ) to it.str("category_id")
         }
         return group(items, cats, RowStyle.POSTER)
@@ -111,7 +157,7 @@ class XtreamApi(
                 subtitle = cats[it.str("category_id")].orEmpty(),
                 imageUrl = it.str("stream_icon").ifBlank { null },
                 description = it.str("rating").takeIf { r -> r.isNotBlank() && r != "0" }?.let { r -> "Nota $r" }.orEmpty(),
-                payload = StreamRef("${server.trimEnd('/')}/movie/$user/$pass/${it.str("stream_id")}.$ext")
+                payload = StreamRef("$base/movie/$user/$pass/${it.str("stream_id")}.$ext")
             ) to it.str("category_id")
         }
         val byId = items.associate { it.first.id to it.first }
@@ -154,7 +200,7 @@ class XtreamApi(
                     season = key.toIntOrNull() ?: 0,
                     number = it.optInt("episode_num"),
                     title = it.str("title"),
-                    stream = StreamRef("${server.trimEnd('/')}/series/$user/$pass/${it.str("id")}.$ext")
+                    stream = StreamRef("$base/series/$user/$pass/${it.str("id")}.$ext")
                 )
             }
         }
