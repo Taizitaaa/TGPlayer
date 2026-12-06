@@ -1,0 +1,9 @@
+<resources>
+    <style name="Theme.XtreamTV" parent="Theme.AppCompat.NoActionBar">
+        <item name="android:windowBackground">@color/pb_bg</item>
+        <item name="android:statusBarColor">@color/pb_bg</item>
+        <item name="android:navigationBarColor">@color/pb_bg</item>
+        <item name="colorAccent">@color/pb_accent</item>
+        <item name="android:textColorPrimary">@color/pb_ink</item>
+    </style>
+</resources>

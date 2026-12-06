@@ -1,0 +1,130 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Base de design: TV 1080p = 960x540dp -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/pb_bg">
+
+    <ImageView
+        android:id="@+id/backdrop"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:alpha="0.6"
+        android:importantForAccessibility="no"
+        android:scaleType="centerCrop" />
+
+    <View android:layout_width="match_parent" android:layout_height="match_parent"
+        android:background="@drawable/bg_hero_scrim_h" />
+    <View android:layout_width="match_parent" android:layout_height="match_parent"
+        android:background="@drawable/bg_hero_scrim_v" />
+
+    <!-- Barra superior -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="16dp"
+        android:layout_marginTop="14dp"
+        android:layout_marginEnd="16dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:background="@drawable/bg_nav_pill"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:padding="5dp">
+
+            <ImageButton
+                android:id="@+id/btnHome"
+                android:layout_width="32dp"
+                android:layout_height="32dp"
+                android:background="@drawable/bg_round_btn"
+                android:contentDescription="Início"
+                android:padding="7dp"
+                android:src="@drawable/ic_home" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="10dp"
+                android:layout_marginEnd="10dp"
+                android:text="xtreamtv"
+                android:textColor="@color/pb_ink"
+                android:textSize="19sp"
+                android:textStyle="bold" />
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_tabs_track"
+                android:orientation="horizontal"
+                android:padding="4dp">
+
+                <TextView android:id="@+id/tabLive" style="@style/PbTab" android:text="Ao Vivo" android:nextFocusDown="@id/rowsList" />
+                <TextView android:id="@+id/tabMovies" style="@style/PbTab" android:text="Filmes" android:nextFocusDown="@id/rowsList" />
+                <TextView android:id="@+id/tabSeries" style="@style/PbTab" android:text="Séries" android:nextFocusDown="@id/rowsList" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <View android:layout_width="0dp" android:layout_height="1dp" android:layout_weight="1" />
+
+        <TextView
+            android:id="@+id/txtDate"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="12dp"
+            android:textColor="@color/pb_ink"
+            android:textSize="12sp" />
+
+        <ImageButton android:id="@+id/btnSearch" style="@style/PbRoundBtn"
+            android:contentDescription="Buscar" android:src="@drawable/ic_search" />
+        <ImageButton android:id="@+id/btnSettings" style="@style/PbRoundBtn"
+            android:contentDescription="Configurações" android:src="@drawable/ic_settings" />
+        <ImageButton android:id="@+id/btnProfile" style="@style/PbRoundBtn"
+            android:contentDescription="Perfil" android:padding="0dp" android:src="@drawable/ic_avatar" />
+    </LinearLayout>
+
+    <!-- Detalhes do item em foco -->
+    <LinearLayout
+        android:layout_width="400dp"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top|end"
+        android:layout_marginTop="76dp"
+        android:layout_marginEnd="24dp"
+        android:orientation="vertical">
+
+        <TextView android:id="@+id/txtGenres" android:layout_width="wrap_content"
+            android:layout_height="wrap_content" android:textColor="#C3CCD6" android:textSize="12sp" />
+
+        <TextView android:id="@+id/txtTitle" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:layout_marginTop="4dp"
+            android:ellipsize="end" android:maxLines="2"
+            android:textColor="@color/pb_ink" android:textSize="28sp" android:textStyle="bold" />
+
+        <TextView android:id="@+id/txtDesc" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:layout_marginTop="8dp"
+            android:ellipsize="end" android:lineSpacingMultiplier="1.15" android:maxLines="3"
+            android:textColor="#D7DEE6" android:textSize="12sp" />
+    </LinearLayout>
+
+    <!-- Fileiras -->
+    <androidx.recyclerview.widget.RecyclerView
+        android:id="@+id/rowsList"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:layout_marginTop="196dp"
+        android:clipChildren="false"
+        android:clipToPadding="false"
+        android:descendantFocusability="afterDescendants"
+        android:paddingBottom="24dp" />
+
+    <ProgressBar
+        android:id="@+id/loading"
+        style="?android:attr/progressBarStyleLarge"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center"
+        android:visibility="gone" />
+</FrameLayout>

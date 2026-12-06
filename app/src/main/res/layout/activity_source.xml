@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/pb_bg"
+    android:fillViewport="true">
+
+    <LinearLayout
+        android:layout_width="520dp"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center_horizontal"
+        android:orientation="vertical"
+        android:paddingTop="28dp"
+        android:paddingBottom="28dp">
+
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:text="xtreamtv" android:textColor="@color/pb_ink"
+            android:textSize="22sp" android:textStyle="bold" />
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginTop="4dp" android:text="Entre com a sua lista"
+            android:textColor="@color/pb_muted" android:textSize="13sp" />
+
+        <!-- tipo de lista -->
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:background="@drawable/bg_tabs_track"
+            android:orientation="horizontal"
+            android:padding="4dp">
+            <TextView android:id="@+id/optXtream" style="@style/PbTab" android:text="Xtream Codes" />
+            <TextView android:id="@+id/optM3uUrl" style="@style/PbTab" android:text="Link M3U" />
+            <TextView android:id="@+id/optM3uFile" style="@style/PbTab" android:text="Arquivo M3U" />
+            <TextView android:id="@+id/optQr" style="@style/PbTab" android:text="QR Code (celular)" />
+        </LinearLayout>
+
+        <!-- Xtream -->
+        <LinearLayout android:id="@+id/panelXtream" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:orientation="vertical">
+            <EditText android:id="@+id/edServer" style="@style/PbInput"
+                android:hint="Servidor (ex.: http://servidor.com:8080)" android:inputType="textUri" />
+            <EditText android:id="@+id/edUser" style="@style/PbInput"
+                android:hint="Usuário" android:inputType="text" />
+            <EditText android:id="@+id/edPass" style="@style/PbInput"
+                android:hint="Senha" android:inputType="textPassword" />
+        </LinearLayout>
+
+        <!-- M3U por link -->
+        <LinearLayout android:id="@+id/panelM3uUrl" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:orientation="vertical" android:visibility="gone">
+            <EditText android:id="@+id/edM3u" style="@style/PbInput"
+                android:hint="URL da playlist .m3u / .m3u8" android:inputType="textUri" />
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:text="Se o link for do tipo get.php?username=...&amp;password=..., o app entra no modo Xtream sozinho."
+                android:textColor="@color/pb_muted" android:textSize="11sp" />
+        </LinearLayout>
+
+        <!-- M3U por arquivo -->
+        <LinearLayout android:id="@+id/panelM3uFile" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:orientation="vertical" android:visibility="gone">
+            <TextView android:id="@+id/btnPickFile" style="@style/PbButton"
+                android:layout_marginTop="10dp" android:text="Escolher arquivo" />
+            <TextView android:id="@+id/txtFile" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:layout_marginTop="6dp"
+                android:text="Nenhum arquivo escolhido" android:textColor="@color/pb_muted"
+                android:textSize="12sp" />
+        </LinearLayout>
+
+        <!-- QR Code: a lista é enviada pelo celular -->
+        <LinearLayout android:id="@+id/panelQr" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:orientation="vertical" android:visibility="gone">
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:text="1. Conecte o celular na mesma rede Wi-Fi da TV.\n2. Aponte a câmera do celular para o QR Code.\n3. Preencha a lista no celular e toque em Enviar."
+                android:textColor="@color/pb_ink" android:textSize="13sp" />
+            <ImageView android:id="@+id/imgQr" android:layout_width="220dp" android:layout_height="220dp"
+                android:layout_marginTop="14dp" android:background="#FFFFFFFF" android:padding="6dp"
+                android:contentDescription="QR Code" android:scaleType="fitCenter" />
+            <TextView android:id="@+id/txtQrUrl" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:layout_marginTop="8dp"
+                android:textColor="@color/pb_muted" android:textSize="12sp" />
+        </LinearLayout>
+
+        <!-- avançado -->
+        <EditText android:id="@+id/edUa" style="@style/PbInput"
+            android:layout_marginTop="14dp" android:hint="User-Agent (opcional)" android:inputType="text" />
+        <CheckBox android:id="@+id/chkHls" android:layout_width="wrap_content"
+            android:layout_height="wrap_content" android:layout_marginTop="6dp"
+            android:text="Usar HLS (m3u8) em vez de MPEG-TS"
+            android:textColor="@color/pb_ink" android:textSize="12sp" />
+
+        <TextView android:id="@+id/btnEnter" style="@style/PbButton"
+            android:layout_marginTop="16dp" android:text="Entrar" />
+        <TextView android:id="@+id/txtStatus" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:layout_marginTop="10dp"
+            android:textColor="@color/pb_muted" android:textSize="12sp" />
+    </LinearLayout>
+</ScrollView>
