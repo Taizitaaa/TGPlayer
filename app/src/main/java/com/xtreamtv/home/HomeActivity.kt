@@ -1,6 +1,7 @@
 package com.xtreamtv.home
 
 import android.content.Intent
+import android.graphics.Rect
 import android.os.Bundle
 import android.view.View
 import android.widget.ImageView
@@ -8,8 +9,10 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
+import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import androidx.recyclerview.widget.SimpleItemAnimator
 import coil.load
 import com.xtreamtv.R
 import kotlinx.coroutines.launch
@@ -24,6 +27,11 @@ import java.util.Locale
 class HomeActivity : AppCompatActivity() {
 
     private lateinit var rowsList: RecyclerView
+    private lateinit var catList: RecyclerView
+    private lateinit var gridList: RecyclerView
+    private var rows: List<HomeRow> = emptyList()
+    private var catAdapter: CategoryAdapter? = null
+    private var catIndex = 0      // 0 = Todos; n = rows[n-1]
     private lateinit var tabs: List<TextView>
     private lateinit var store: SourceStore
     private lateinit var history: WatchHistory
@@ -39,6 +47,19 @@ class HomeActivity : AppCompatActivity() {
         history = WatchHistory(this)
         rowsList = findViewById(R.id.rowsList)
         rowsList.layoutManager = LinearLayoutManager(this)
+
+        catList = findViewById(R.id.catList)
+        catList.layoutManager = LinearLayoutManager(this)
+        (catList.itemAnimator as? SimpleItemAnimator)?.supportsChangeAnimations = false
+
+        gridList = findViewById(R.id.gridList)
+        gridList.layoutManager = GridLayoutManager(this, 6)
+        val gap = (22 * resources.displayMetrics.density).toInt()
+        gridList.addItemDecoration(object : RecyclerView.ItemDecoration() {
+            override fun getItemOffsets(outRect: Rect, view: View, parent: RecyclerView, state: RecyclerView.State) {
+                outRect.bottom = gap
+            }
+        })
 
         tabs = listOf(R.id.tabLive, R.id.tabMovies, R.id.tabSeries).map { findViewById<TextView>(it) }
         tabs.forEachIndexed { i, t ->
@@ -74,6 +95,7 @@ class HomeActivity : AppCompatActivity() {
     private fun selectTab(i: Int) {
         if (i == currentTab) return
         currentTab = i
+        catIndex = 0
         tabs.forEachIndexed { idx, t -> t.isActivated = idx == i }
         loadRows(i)
     }
@@ -99,8 +121,46 @@ class HomeActivity : AppCompatActivity() {
     }
 
     private fun showRows(rows: List<HomeRow>) {
+        this.rows = rows
         rowsList.adapter = RowsAdapter(rows, ::onItemFocused, ::onItemClicked)
-        rows.firstOrNull()?.items?.firstOrNull()?.let(::onItemFocused)
+
+        val cats = if (rows.isEmpty()) emptyList() else
+            listOf("Todos" to rows.sumOf { it.items.size }) +
+                rows.map { listOf(it.title, it.highlight).filter { s -> s.isNotBlank() }.joinToString(" ") to it.items.size }
+        if (catIndex >= cats.size) catIndex = 0
+        catAdapter = CategoryAdapter(
+            cats, catIndex,
+            onSelect = ::selectCategory,
+            onClick = { i ->
+                selectCategory(i)
+                (if (gridList.visibility == View.VISIBLE) gridList else rowsList).requestFocus()
+            }
+        )
+        catList.adapter = catAdapter
+        applyCategory()
+    }
+
+    private fun selectCategory(i: Int) {
+        if (i < 0 || i == catIndex) return
+        catIndex = i
+        catAdapter?.setSelected(i)
+        applyCategory()
+    }
+
+    /** 0 = todas as fileiras; n = só os itens da categoria n, em grade. */
+    private fun applyCategory() {
+        if (catIndex == 0) {
+            gridList.visibility = View.GONE
+            rowsList.visibility = View.VISIBLE
+            rows.firstOrNull()?.items?.firstOrNull()?.let(::onItemFocused)
+        } else {
+            val row = rows.getOrNull(catIndex - 1) ?: return
+            gridList.adapter = PosterAdapter(RowStyle.POSTER, row.items, ::onItemFocused, ::onItemClicked)
+            gridList.scrollToPosition(0)
+            rowsList.visibility = View.GONE
+            gridList.visibility = View.VISIBLE
+            row.items.firstOrNull()?.let(::onItemFocused)
+        }
     }
 
     private fun onItemFocused(item: HomeItem) {

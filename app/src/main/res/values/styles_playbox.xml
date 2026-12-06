@@ -13,6 +13,18 @@
         <item name="android:textColor">@color/pb_ink</item>
         <item name="android:textSize">12sp</item>
     </style>
+    <style name="PbChip">
+        <item name="android:layout_width">84dp</item>
+        <item name="android:layout_height">38dp</item>
+        <item name="android:layout_marginTop">8dp</item>
+        <item name="android:background">@drawable/bg_chip</item>
+        <item name="android:focusable">true</item>
+        <item name="android:clickable">true</item>
+        <item name="android:gravity">center</item>
+        <item name="android:textColor">@color/chip_text</item>
+        <item name="android:textSize">13sp</item>
+        <item name="android:textStyle">bold</item>
+    </style>
     <style name="PbRoundBtn">
         <item name="android:layout_width">34dp</item>
         <item name="android:layout_height">34dp</item>
