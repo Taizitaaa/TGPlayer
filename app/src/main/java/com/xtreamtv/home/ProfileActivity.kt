@@ -1,0 +1,180 @@
+package com.xtreamtv.home
+
+import android.content.Intent
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import android.os.Bundle
+import android.text.InputFilter
+import android.text.InputType
+import android.view.LayoutInflater
+import android.view.View
+import android.view.ViewGroup
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.TextView
+import android.widget.Toast
+import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.app.AppCompatActivity
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
+import com.xtreamtv.R
+
+/**
+ * Primeira tela do app: "Escolha um perfil". Lista os perfis, com o "+" para criar um novo.
+ * OK escolhe o perfil; segurar OK (ou toque longo) edita ou exclui.
+ * Aberta pelo botão de perfil da Home (extra "switch"), só volta para a Home depois de escolher.
+ */
+class ProfileActivity : AppCompatActivity() {
+
+    private lateinit var store: ProfileStore
+    private lateinit var list: RecyclerView
+    private var switching = false
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContentView(R.layout.activity_profile)
+        store = ProfileStore(this)
+        switching = intent.getBooleanExtra("switch", false)
+
+        list = findViewById(R.id.profileList)
+        list.layoutManager = LinearLayoutManager(this)
+        refresh()
+        if (store.all().isEmpty()) showEditor(null)     // primeira vez: já pede o nome
+    }
+
+    private fun refresh() {
+        list.adapter = ProfileAdapter(
+            store.all(), canAdd = store.all().size < ProfileStore.MAX,
+            onPick = ::pick, onEdit = { showEditor(it) }, onAdd = { showEditor(null) }
+        )
+        list.post { list.getChildAt(0)?.findViewById<View>(R.id.avatarBox)?.requestFocus() }
+    }
+
+    private fun pick(p: Profile) {
+        store.currentId = p.id
+        if (!switching) startActivity(Intent(this, HomeActivity::class.java))
+        finish()
+    }
+
+    /** Cria (existing == null) ou edita um perfil. */
+    private fun showEditor(existing: Profile?) {
+        val dp = resources.displayMetrics.density
+        fun px(v: Int) = (v * dp).toInt()
+
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(px(22), px(8), px(22), 0)
+        }
+        val name = EditText(this).apply {
+            hint = "Nome do perfil"
+            setText(existing?.name.orEmpty())
+            setSingleLine()
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS
+            filters = arrayOf(InputFilter.LengthFilter(16))
+        }
+        root.addView(name)
+
+        var color = existing?.color ?: ProfileStore.COLORS[store.all().size % ProfileStore.COLORS.size]
+        val swatches = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val dots = mutableListOf<GradientDrawable>()
+        fun mark() = dots.forEachIndexed { i, d ->
+            d.setStroke(if (ProfileStore.COLORS[i] == color) px(3) else 0, Color.WHITE)
+        }
+        ProfileStore.COLORS.forEach { c ->
+            val d = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(c) }
+            dots += d
+            swatches.addView(View(this).apply {
+                layoutParams = LinearLayout.LayoutParams(px(28), px(28)).apply { marginEnd = px(8); topMargin = px(16) }
+                background = d
+                isFocusable = true
+                isClickable = true
+                setOnClickListener { color = c; mark() }
+                setOnFocusChangeListener { _, f -> if (f) { color = c; mark() } }
+            })
+        }
+        root.addView(swatches)
+        mark()
+
+        val b = AlertDialog.Builder(this)
+            .setTitle(if (existing == null) "Novo perfil" else "Editar perfil")
+            .setView(root)
+            .setPositiveButton("Salvar", null)
+            .setNegativeButton("Cancelar", null)
+        if (existing != null) b.setNeutralButton("Excluir") { _, _ -> confirmDelete(existing) }
+        val dialog = b.create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val n = name.text.toString().trim()
+                if (n.isEmpty()) { name.error = "Digite um nome"; return@setOnClickListener }
+                if (existing == null) store.add(n, color) else store.update(existing.id, n, color)
+                dialog.dismiss()
+                refresh()
+            }
+        }
+        dialog.show()
+    }
+
+    private fun confirmDelete(p: Profile) {
+        AlertDialog.Builder(this)
+            .setTitle("Excluir ${p.name}?")
+            .setMessage("O histórico de \"Continuar assistindo\" deste perfil também será apagado.")
+            .setPositiveButton("Excluir") { _, _ ->
+                store.delete(p.id)
+                Toast.makeText(this, "Perfil excluído", Toast.LENGTH_SHORT).show()
+                refresh()
+                if (store.all().isEmpty()) showEditor(null)
+            }
+            .setNegativeButton("Cancelar", null)
+            .show()
+    }
+}
+
+/** Lista de perfis; o perfil com foco cresce e mostra o nome ao lado (como na Netflix). */
+private class ProfileAdapter(
+    private val profiles: List<Profile>,
+    private val canAdd: Boolean,
+    private val onPick: (Profile) -> Unit,
+    private val onEdit: (Profile) -> Unit,
+    private val onAdd: () -> Unit
+) : RecyclerView.Adapter<ProfileAdapter.VH>() {
+
+    class VH(v: View) : RecyclerView.ViewHolder(v) {
+        val box: View = v.findViewById(R.id.avatarBox)
+        val initial: TextView = v.findViewById(R.id.avatarInitial)
+        val name: TextView = v.findViewById(R.id.profileName)
+    }
+
+    override fun getItemCount() = profiles.size + if (canAdd) 1 else 0
+
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) =
+        VH(LayoutInflater.from(parent.context).inflate(R.layout.item_profile, parent, false))
+
+    override fun onBindViewHolder(h: VH, position: Int) {
+        val dp = h.itemView.resources.displayMetrics.density
+        val p = profiles.getOrNull(position)
+
+        fun shape(focused: Boolean) = GradientDrawable().apply {
+            cornerRadius = 8 * dp
+            if (p != null) setColor(p.color) else setColor(0x00000000)
+            when {
+                focused -> setStroke((3 * dp).toInt(), Color.WHITE)
+                p == null -> setStroke((2 * dp).toInt(), 0xFF6B7385.toInt())
+            }
+        }
+
+        h.initial.text = p?.name?.firstOrNull()?.uppercase() ?: "+"
+        h.initial.textSize = if (p == null) 30f else 24f
+        h.name.text = p?.name ?: "Novo perfil"
+        h.box.background = shape(false)
+
+        h.box.setOnClickListener { if (p != null) onPick(p) else onAdd() }
+        h.box.setOnLongClickListener { p?.let { onEdit(it) }; p != null }
+        h.box.setOnFocusChangeListener { _, focused ->
+            h.box.background = shape(focused)
+            h.name.visibility = if (focused) View.VISIBLE else View.INVISIBLE
+            val s = if (focused) 1.45f else 1f
+            h.box.animate().scaleX(s).scaleY(s).setDuration(150).start()
+            h.box.translationZ = if (focused) 8f else 0f
+        }
+    }
+}

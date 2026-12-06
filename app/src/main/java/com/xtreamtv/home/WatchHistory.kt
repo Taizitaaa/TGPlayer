@@ -4,9 +4,11 @@ import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** Histórico simples para a fileira "Continuar assistindo" (SharedPreferences). */
+/** Histórico do perfil atual para a fileira "Continuar assistindo" (SharedPreferences). */
 class WatchHistory(ctx: Context) {
-    private val sp = ctx.getSharedPreferences("watch_history", Context.MODE_PRIVATE)
+    private val sp = ctx.getSharedPreferences(
+        "watch_history_" + (ProfileStore(ctx).currentId ?: "default"), Context.MODE_PRIVATE
+    )
 
     /** Chame ao sair do player: [positionMs]/[durationMs] da reprodução. */
     fun save(tab: Int, item: HomeItem, url: String, positionMs: Long, durationMs: Long) {

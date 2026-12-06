@@ -37,6 +37,7 @@ class HomeActivity : AppCompatActivity() {
     private lateinit var history: WatchHistory
     private var repo: ContentRepository? = null
     private var loadedCfg: SourceConfig? = null
+    private var loadedProfile: String? = null
     private var currentTab = -1   // 0 Ao Vivo, 1 Filmes, 2 Séries
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -71,6 +72,11 @@ class HomeActivity : AppCompatActivity() {
             SimpleDateFormat("EEEE, d 'de' MMMM", Locale("pt", "BR")).format(Date())
                 .replaceFirstChar { it.uppercase() }
 
+        // Perfil = voltar à escolha de perfil
+        findViewById<View>(R.id.btnProfile).setOnClickListener {
+            startActivity(Intent(this, ProfileActivity::class.java).putExtra("switch", true))
+        }
+
         // Ajustes = trocar de lista
         findViewById<View>(R.id.btnSettings).setOnClickListener {
             startActivity(Intent(this, SourceActivity::class.java))
@@ -84,7 +90,13 @@ class HomeActivity : AppCompatActivity() {
             startActivity(Intent(this, SourceActivity::class.java))
             return
         }
-        if (cfg != loadedCfg) {            // primeira vez ou lista trocada
+        val pid = ProfileStore(this).currentId
+        if (pid != loadedProfile) {        // perfil trocado: histórico próprio
+            loadedProfile = pid
+            history = WatchHistory(this)
+            loadedCfg = null
+        }
+        if (cfg != loadedCfg) {            // primeira vez, lista ou perfil trocados
             loadedCfg = cfg
             repo = ContentRepository(this, cfg)
             currentTab = -1
