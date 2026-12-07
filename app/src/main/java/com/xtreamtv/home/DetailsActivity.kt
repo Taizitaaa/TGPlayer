@@ -52,8 +52,8 @@ class DetailsActivity : AppCompatActivity() {
         val cfg = SourceStore(this).load() ?: return
         val repo = ContentRepository(this, cfg)
         lifecycleScope.launch {
-            val info = if (item.isSeries) repo.seriesInfo(SeriesRef(seriesId.orEmpty()))
-                       else streamUrl?.let { repo.vodInfo(it) }
+            val info = if (item.isSeries) repo.seriesInfo(SeriesRef(seriesId.orEmpty()), item.title)
+                       else streamUrl?.let { repo.vodInfo(it, item.title) }
             if (info != null) show(info)
         }
     }

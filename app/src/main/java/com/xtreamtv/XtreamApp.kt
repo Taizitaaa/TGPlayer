@@ -12,6 +12,7 @@ import okhttp3.OkHttpClient
 class XtreamApp : Application(), ImageLoaderFactory {
     override fun onCreate() {
         super.onCreate()
+        com.xtreamtv.home.Tmdb.init(this)
         // Se o app fechar sozinho, grava o motivo; a próxima abertura mostra o erro para ser corrigido.
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { t, e ->

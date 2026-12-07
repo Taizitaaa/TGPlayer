@@ -15,3 +15,6 @@
 -dontwarn org.openjsse.**
 -dontwarn javax.annotation.**
 -dontwarn org.codehaus.mojo.animal_sniffer.**
+
+# trailer do destaque: o WebView chama estes métodos pelo nome
+-keepclassmembers class com.xtreamtv.home.HeroTrailer$Bridge { @android.webkit.JavascriptInterface <methods>; }

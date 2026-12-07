@@ -57,6 +57,7 @@ class SourceActivity : AppCompatActivity() {
             setOnFocusChangeListener { _, f -> if (f) selectQr(opts) }
         }
 
+        find<EditText>(R.id.edTmdb).setText(Tmdb.key)
         store.load()?.let { c ->
             find<EditText>(R.id.edServer).setText(c.server)
             find<EditText>(R.id.edUser).setText(c.user)
@@ -79,6 +80,8 @@ class SourceActivity : AppCompatActivity() {
     private fun showAdvanced(show: Boolean) {
         val v = if (show) View.VISIBLE else View.GONE
         find<View>(R.id.edUa).visibility = v
+        find<View>(R.id.edTmdb).visibility = v
+        find<View>(R.id.txtTmdbHint).visibility = v
         find<View>(R.id.chkHls).visibility = v
         find<View>(R.id.btnEnter).visibility = v
     }
@@ -122,8 +125,16 @@ class SourceActivity : AppCompatActivity() {
         ))
         if (isMissing(cfg)) { status("Preencha os campos da lista.", true); return }
 
+        val tmdbKey = text(R.id.edTmdb)
         status("Verificando a lista…", false)
         lifecycleScope.launch {
+            // chave do TMDB é opcional: vazio desliga; se preencheu, confere antes de guardar
+            if (tmdbKey != Tmdb.key) {
+                if (tmdbKey.isNotEmpty() && withContext(Dispatchers.IO) { Tmdb.check(tmdbKey) } == false) {
+                    status("A chave do TMDB não foi aceita. Confira ou deixe o campo vazio.", true); return@launch
+                }
+                Tmdb.key = tmdbKey
+            }
             val error = withContext(Dispatchers.IO) { verifyAndSave(cfg) }
             if (error == null) { setResult(RESULT_OK); finish() } else status(error, true)
         }

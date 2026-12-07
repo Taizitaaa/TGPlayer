@@ -100,76 +100,123 @@
             android:textColor="#B3B3B3" android:textSize="12sp" />
     </LinearLayout>
 
-    <!-- Início: destaque principal (filme/série) que troca sozinho -->
-    <FrameLayout
+    <!-- Início: destaque principal à esquerda (grande) + miniaturas "a seguir" à direita -->
+    <LinearLayout
         android:id="@+id/heroBox"
         android:layout_width="match_parent"
         android:layout_height="236dp"
         android:layout_marginStart="72dp"
         android:layout_marginTop="54dp"
         android:layout_marginEnd="16dp"
-        android:background="@color/pb_panel"
+        android:orientation="horizontal"
         android:visibility="gone">
 
-        <ImageView
-            android:id="@+id/heroImage"
-            android:layout_width="match_parent"
+        <FrameLayout
+            android:id="@+id/heroMain"
+            android:layout_width="0dp"
             android:layout_height="match_parent"
-            android:importantForAccessibility="no"
-            android:scaleType="centerCrop" />
+            android:layout_weight="1"
+            android:background="@color/pb_panel">
 
-        <View
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:background="@drawable/bg_hero_fade" />
+            <ImageView
+                android:id="@+id/heroImage"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:importantForAccessibility="no"
+                android:scaleType="centerCrop" />
 
-        <LinearLayout
-            android:layout_width="440dp"
-            android:layout_height="match_parent"
-            android:gravity="center_vertical"
-            android:orientation="vertical"
-            android:paddingStart="28dp"
-            android:paddingEnd="8dp">
+            <!-- o trailer (WebView) é criado por código e entra aqui, entre a imagem e o degradê -->
 
-            <TextView android:id="@+id/heroTag" android:layout_width="wrap_content"
-                android:layout_height="wrap_content" android:letterSpacing="0.12"
-                android:textColor="@color/pb_accent" android:textSize="11sp" android:textStyle="bold" />
+            <View
+                android:id="@+id/heroFade"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:background="@drawable/bg_hero_fade" />
 
-            <TextView android:id="@+id/heroTitle" android:layout_width="match_parent"
-                android:layout_height="wrap_content" android:layout_marginTop="4dp"
-                android:ellipsize="end" android:maxLines="2"
-                android:textColor="@color/pb_ink" android:textSize="30sp" android:textStyle="bold" />
+            <LinearLayout
+                android:layout_width="400dp"
+                android:layout_height="match_parent"
+                android:gravity="center_vertical"
+                android:orientation="vertical"
+                android:paddingStart="26dp"
+                android:paddingEnd="8dp">
 
-            <TextView android:id="@+id/heroMeta" android:layout_width="match_parent"
-                android:layout_height="wrap_content" android:layout_marginTop="6dp"
-                android:ellipsize="end" android:maxLines="1"
-                android:textColor="#B3B3B3" android:textSize="12sp" />
+                <!-- etiquetas: novidade, popularidade e tipo -->
+                <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:gravity="center_vertical" android:orientation="horizontal">
+                    <TextView android:id="@+id/heroTagNew" android:layout_width="wrap_content"
+                        android:layout_height="wrap_content" android:layout_marginEnd="6dp"
+                        android:background="@drawable/bg_tag_new" android:paddingStart="7dp"
+                        android:paddingEnd="7dp" android:paddingTop="1dp" android:paddingBottom="1dp"
+                        android:text="NOVO" android:textColor="#14200A" android:textSize="10sp"
+                        android:textStyle="bold" android:visibility="gone" />
+                    <TextView android:id="@+id/heroTagPop" android:layout_width="wrap_content"
+                        android:layout_height="wrap_content" android:layout_marginEnd="8dp"
+                        android:background="@drawable/bg_tag_pop" android:paddingStart="7dp"
+                        android:paddingEnd="7dp" android:paddingTop="1dp" android:paddingBottom="1dp"
+                        android:text="POPULAR" android:textColor="#2A1F00" android:textSize="10sp"
+                        android:textStyle="bold" android:visibility="gone" />
+                    <TextView android:id="@+id/heroTag" android:layout_width="wrap_content"
+                        android:layout_height="wrap_content" android:letterSpacing="0.12"
+                        android:textColor="@color/pb_accent" android:textSize="11sp" android:textStyle="bold" />
+                </LinearLayout>
 
-            <TextView android:id="@+id/heroDesc" android:layout_width="match_parent"
-                android:layout_height="wrap_content" android:layout_marginTop="8dp"
-                android:ellipsize="end" android:lineSpacingMultiplier="1.15" android:maxLines="3"
-                android:textColor="#B3B3B3" android:textSize="12sp" />
+                <TextView android:id="@+id/heroTitle" android:layout_width="match_parent"
+                    android:layout_height="wrap_content" android:layout_marginTop="6dp"
+                    android:ellipsize="end" android:maxLines="2"
+                    android:textColor="@color/pb_ink" android:textSize="28sp" android:textStyle="bold" />
 
-            <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:layout_marginTop="16dp" android:orientation="horizontal">
-                <TextView android:id="@+id/heroPlay" style="@style/PbButton"
-                    android:paddingStart="22dp" android:paddingEnd="22dp"
-                    android:text="\u25B6  Assistir" />
-                <TextView android:id="@+id/heroInfo" style="@style/PbButton"
-                    android:layout_marginStart="10dp" android:background="@drawable/bg_chip"
-                    android:paddingStart="20dp" android:paddingEnd="20dp"
-                    android:text="Detalhes" />
+                <!-- categoria · ano · temporadas/duração · nota + classificação indicativa -->
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp" android:gravity="center_vertical"
+                    android:orientation="horizontal">
+                    <TextView android:id="@+id/heroAge" android:layout_width="wrap_content"
+                        android:layout_height="wrap_content" android:layout_marginEnd="8dp"
+                        android:background="@drawable/bg_age" android:paddingStart="5dp"
+                        android:paddingEnd="5dp" android:textColor="@color/pb_ink"
+                        android:textSize="10sp" android:textStyle="bold" android:visibility="gone" />
+                    <TextView android:id="@+id/heroMeta" android:layout_width="0dp"
+                        android:layout_height="wrap_content" android:layout_weight="1"
+                        android:ellipsize="end" android:maxLines="1"
+                        android:textColor="#D0D0D0" android:textSize="12sp" />
+                </LinearLayout>
+
+                <TextView android:id="@+id/heroDesc" android:layout_width="match_parent"
+                    android:layout_height="wrap_content" android:layout_marginTop="8dp"
+                    android:ellipsize="end" android:lineSpacingMultiplier="1.15" android:maxLines="3"
+                    android:textColor="#B3B3B3" android:textSize="12sp" />
+
+                <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:layout_marginTop="14dp" android:orientation="horizontal">
+                    <TextView android:id="@+id/heroPlay" style="@style/PbButton"
+                        android:paddingStart="22dp" android:paddingEnd="22dp"
+                        android:text="\u25B6  Assistir" />
+                    <TextView android:id="@+id/heroInfo" style="@style/PbButton"
+                        android:layout_marginStart="10dp" android:background="@drawable/bg_chip"
+                        android:paddingStart="20dp" android:paddingEnd="20dp"
+                        android:text="Detalhes" />
+                </LinearLayout>
             </LinearLayout>
-        </LinearLayout>
 
+            <LinearLayout
+                android:id="@+id/heroDots"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="bottom|end"
+                android:layout_margin="14dp"
+                android:orientation="horizontal" />
+        </FrameLayout>
+
+        <!-- a seguir: 3 miniaturas -->
         <LinearLayout
-            android:id="@+id/heroDots"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_gravity="bottom|end"
-            android:layout_margin="16dp"
-            android:orientation="horizontal" />
-    </FrameLayout>
+            android:id="@+id/heroSide"
+            android:layout_width="160dp"
+            android:layout_height="match_parent"
+            android:layout_marginStart="10dp"
+            android:orientation="vertical"
+            android:showDividers="middle"
+            android:divider="@drawable/gap_hero_side" />
+    </LinearLayout>
 
     <!-- Fileiras -->
     <androidx.recyclerview.widget.RecyclerView

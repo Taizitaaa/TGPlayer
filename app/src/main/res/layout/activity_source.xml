@@ -95,6 +95,12 @@
         <!-- avançado -->
         <EditText android:id="@+id/edUa" style="@style/PbInput"
             android:layout_marginTop="14dp" android:hint="User-Agent (opcional)" android:inputType="text" />
+        <EditText android:id="@+id/edTmdb" style="@style/PbInput"
+            android:layout_marginTop="10dp" android:hint="Chave do TMDB (opcional)" android:inputType="textNoSuggestions" />
+        <TextView android:id="@+id/txtTmdbHint" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:layout_marginTop="4dp"
+            android:text="Mostra trailer, sinopse, temporadas e classificação quando a lista não traz. Crie a chave grátis em themoviedb.org (Configurações › API)."
+            android:textColor="@color/pb_muted" android:textSize="11sp" />
         <CheckBox android:id="@+id/chkHls" android:layout_width="wrap_content"
             android:layout_height="wrap_content" android:layout_marginTop="6dp"
             android:text="Usar HLS (m3u8) em vez de MPEG-TS"

@@ -506,7 +506,7 @@ class VodPlayerActivity : AppCompatActivity() {
         if (vodInfo == null && !item.isSeries) {
             vodJob?.cancel()
             vodJob = lifecycleScope.launch {
-                val info = PlaybackQueue.repo?.vodInfo(url) ?: return@launch
+                val info = PlaybackQueue.repo?.vodInfo(url, item.title) ?: return@launch
                 vodInfo = info
                 if (playInfoOpen) fillPlayInfo()
             }

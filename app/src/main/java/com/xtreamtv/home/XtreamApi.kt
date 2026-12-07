@@ -276,6 +276,7 @@ class XtreamApi(
                 subtitle = cats[v[2]].orEmpty(),
                 imageUrl = v[3].ifBlank { null },
                 description = v[4].takeIf { it.isNotBlank() && it != "0" }?.let { "Nota $it" }.orEmpty(),
+                added = v[6].toLongOrNull() ?: 0L,
                 payload = StreamRef("$base/movie/$user/$pass/${v[0]}.$ext")
             ) to v[2]
         }
@@ -301,6 +302,7 @@ class XtreamApi(
                 imageUrl = v[4].ifBlank { null },
                 description = v[5],
                 isSeries = true,
+                added = v[6].toLongOrNull() ?: 0L,
                 payload = SeriesRef(v[0])
             ) to v[2]
         }
@@ -314,13 +316,17 @@ class XtreamApi(
         getObject(url("get_vod_info", "&vod_id=$vodId")).optJSONObject("info")?.toVodInfo()
 
     /** Os mesmos detalhes para uma série (get_series_info). */
-    suspend fun seriesInfo(seriesId: String): VodInfo? =
-        getObject(url("get_series_info", "&series_id=$seriesId")).optJSONObject("info")?.toVodInfo()
+    suspend fun seriesInfo(seriesId: String): VodInfo? {
+        val root = getObject(url("get_series_info", "&series_id=$seriesId"))
+        // o número de temporadas fica fora de "info": na lista "seasons" ou nas chaves de "episodes"
+        val seasons = maxOf(root.optJSONArray("seasons")?.length() ?: 0, root.optJSONObject("episodes")?.length() ?: 0)
+        return root.optJSONObject("info")?.toVodInfo(seasons)
+    }
 
     private fun JSONObject.firstStr(vararg keys: String) =
         keys.asSequence().map { str(it) }.firstOrNull { it.isNotBlank() }.orEmpty()
 
-    private fun JSONObject.toVodInfo(): VodInfo {
+    private fun JSONObject.toVodInfo(seasons: Int = 0): VodInfo {
         val rating = str("rating").takeIf { it.isNotBlank() && it != "0" && it != "0.0" }
         val year = firstStr("releasedate", "releaseDate", "release_date").take(4)
             .takeIf { it.length == 4 && it.all(Char::isDigit) } ?: str("year")
@@ -334,8 +340,17 @@ class XtreamApi(
             director = str("director"),
             duration = formatDuration(this),
             ageRating = firstStr("mpaa_rating", "age", "age_rating"),
-            backdrop = backdrop
+            backdrop = backdrop,
+            trailer = youtubeId(firstStr("youtube_trailer", "trailer")),
+            seasons = seasons
         )
+    }
+
+    /** O servidor manda o id do vídeo ("dQw4w9WgXcQ") ou o endereço inteiro; devolve só o id (ou vazio). */
+    private fun youtubeId(raw: String): String {
+        val s = raw.trim()
+        if (Regex("[A-Za-z0-9_-]{11}").matches(s)) return s
+        return Regex("(?:v=|youtu\\.be/|embed/|shorts/)([A-Za-z0-9_-]{11})").find(s)?.groupValues?.get(1).orEmpty()
     }
 
     /** Aceita "01:45:20", duration_secs ou minutos (runtime / episode_run_time) e devolve "1h 45min". */
@@ -428,7 +443,9 @@ data class VodInfo(
     val director: String = "",
     val duration: String = "",      // já formatada: "1h 45min"
     val ageRating: String = "",     // classificação indicativa: "L", "12", "16"...
-    val backdrop: String = ""       // imagem promocional horizontal, se houver
+    val backdrop: String = "",      // imagem promocional horizontal, se houver
+    val trailer: String = "",       // id do vídeo do trailer no YouTube, se houver
+    val seasons: Int = 0            // número de temporadas (séries)
 )
 data class StreamRef(val url: String, val epgId: String = "")
 data class SeriesRef(val seriesId: String, val episodes: List<Episode> = emptyList())

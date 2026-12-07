@@ -11,6 +11,7 @@ data class HomeItem(
     val description: String = "",
     val progress: Int = -1,           // 0..100, -1 = sem barra
     val isSeries: Boolean = false,
+    val added: Long = 0L,             // quando entrou no catálogo (segundos desde 1970); 0 = desconhecido
     val payload: Any? = null          // objeto original (ex.: Channel)
 )
 

@@ -76,16 +76,17 @@ class ContentRepository(private val ctx: Context, private val cfg: SourceConfig)
     }
 
     /** Detalhes de um filme (só Xtream; o id vem do endereço /movie/usuário/senha/ID.ext). */
-    suspend fun vodInfo(streamUrl: String): VodInfo? {
-        if (cfg.type != SourceType.XTREAM) return null
-        val id = Regex("/movie/[^/]+/[^/]+/(\\d+)\\.").find(streamUrl)?.groupValues?.get(1) ?: return null
-        return try { xtream.vodInfo(id) } catch (e: Exception) { null }
+    suspend fun vodInfo(streamUrl: String, title: String = ""): VodInfo? {
+        val id = if (cfg.type == SourceType.XTREAM)
+            Regex("/movie/[^/]+/[^/]+/(\\d+)\\.").find(streamUrl)?.groupValues?.get(1) else null
+        val base = if (id == null) null else try { xtream.vodInfo(id) } catch (e: Exception) { null }
+        return Tmdb.enrich(base, title, isSeries = false)      // o TMDB completa o que o servidor não trouxe
     }
 
     /** Detalhes de uma série (só Xtream). */
-    suspend fun seriesInfo(ref: SeriesRef): VodInfo? {
-        if (cfg.type != SourceType.XTREAM) return null
-        return try { xtream.seriesInfo(ref.seriesId) } catch (e: Exception) { null }
+    suspend fun seriesInfo(ref: SeriesRef, title: String = ""): VodInfo? {
+        val base = if (cfg.type != SourceType.XTREAM) null else try { xtream.seriesInfo(ref.seriesId) } catch (e: Exception) { null }
+        return Tmdb.enrich(base, title, isSeries = true)
     }
 
     // carregamentos em andamento: quem pede a mesma aba (clique ou pré-carga) espera o mesmo trabalho
@@ -124,6 +125,7 @@ class ContentRepository(private val ctx: Context, private val cfg: SourceConfig)
         val action = when (tab) { 0 -> "get_live_streams"; 1 -> "get_vod_streams"; else -> "get_series" }
         if (xtream.isFresh(action)) return
         scope.launch {
+            kotlinx.coroutines.delay(REFRESH_DELAY_MS)       // deixa a tela abrir e a rede livre antes de baixar listas grandes de novo
             refreshLock.withLock {
                 runCatching { build(tab, staleOk = false) }.getOrNull()
                     ?.takeIf { it.isNotEmpty() }?.let { rowsCache[tab] = it }
@@ -133,7 +135,15 @@ class ContentRepository(private val ctx: Context, private val cfg: SourceConfig)
 
     /** Carrega as outras abas enquanto a pessoa navega, para a troca de aba ser instantânea. */
     fun prefetch(vararg tabs: Int) {
-        scope.launch { for (t in tabs) runCatching { rows(t) } }
+        scope.launch {
+            kotlinx.coroutines.delay(PREFETCH_DELAY_MS)      // primeiro a tela atual; as outras abas depois
+            for (t in tabs) runCatching { rows(t) }
+        }
+    }
+
+    private companion object {
+        const val PREFETCH_DELAY_MS = 4_000L
+        const val REFRESH_DELAY_MS = 20_000L
     }
 
     suspend fun episodes(ref: SeriesRef): List<Episode> = when {

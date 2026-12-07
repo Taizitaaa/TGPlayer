@@ -115,6 +115,7 @@ class HomeActivity : AppCompatActivity() {
         window.decorView.viewTreeObserver.addOnGlobalFocusChangeListener { _, now ->
             if (now == null) return@addOnGlobalFocusChangeListener
             if (isInside(now, catList)) showCats() else hideCats()
+            onHeroFocus(isInside(now, heroBox))
         }
 
         tabs = listOf(R.id.tabLive, R.id.tabMovies, R.id.tabSeries, R.id.btnHome).map { findViewById<View>(it) }
@@ -181,12 +182,27 @@ class HomeActivity : AppCompatActivity() {
         }
     }
 
-    private fun setupHero() {
-        val r = 22 * resources.displayMetrics.density
-        heroBox.outlineProvider = object : ViewOutlineProvider() {
+    private val heroMain by lazy { findViewById<FrameLayout>(R.id.heroMain) }
+    private val trailer by lazy { HeroTrailer(heroMain, 1) }   // 0 = imagem, 1 = trailer, depois o degradê
+    private val trailerStart = Runnable { startTrailer() }
+    private var heroFocused = false
+
+    private fun roundCorners(v: View, dp: Float) {
+        val r = dp * resources.displayMetrics.density
+        v.outlineProvider = object : ViewOutlineProvider() {
             override fun getOutline(v: View, o: Outline) { o.setRoundRect(0, 0, v.width, v.height, r) }
         }
-        heroBox.clipToOutline = true
+        v.clipToOutline = true
+    }
+
+    private fun setupHero() {
+        roundCorners(heroMain, 12f)                         // cantos levemente arredondados
+        val side = findViewById<android.widget.LinearLayout>(R.id.heroSide)
+        repeat(SIDE_COUNT) {
+            val t = layoutInflater.inflate(R.layout.item_hero_side, side, false)
+            roundCorners(t, 10f)
+            side.addView(t)
+        }
         findViewById<View>(R.id.heroPlay).setOnClickListener {
             val item = heroItems.getOrNull(heroIndex) ?: return@setOnClickListener
             val ref = item.payload as? StreamRef
@@ -198,11 +214,53 @@ class HomeActivity : AppCompatActivity() {
         findViewById<View>(R.id.heroInfo).setOnClickListener {
             heroItems.getOrNull(heroIndex)?.let(::onItemClicked)
         }
+        // "direita" em Detalhes passa para o próximo destaque (enquanto o foco está aqui o automático para)
+        findViewById<View>(R.id.heroInfo).setOnKeyListener { _, code, ev ->
+            if (code == KeyEvent.KEYCODE_DPAD_RIGHT && ev.action == KeyEvent.ACTION_DOWN && heroItems.size > 1) {
+                showHero((heroIndex + 1) % heroItems.size); true
+            } else false
+        }
+        trailer.onPlaying = { fadeOutHeroText() }
+    }
+
+    /** Com o trailer tocando, o degradê e o texto ficam mais leves para o vídeo aparecer. */
+    private fun fadeOutHeroText() {
+        findViewById<View>(R.id.heroFade).animate().alpha(0.7f).setDuration(400).start()
+    }
+
+    private fun onHeroFocus(inHero: Boolean) {
+        if (inHero == heroFocused) return
+        heroFocused = inHero
+        if (inHero) {
+            stopHeroTicker()                                 // quem está olhando o destaque não quer que ele troque
+            scheduleTrailer()
+        } else {
+            stopTrailer()
+            if (currentTab == HOME) startHeroTicker()
+        }
+    }
+
+    private fun scheduleTrailer() {
+        uiHandler.removeCallbacks(trailerStart)
+        if (heroFocused) uiHandler.postDelayed(trailerStart, TRAILER_DELAY_MS)
+    }
+
+    private fun startTrailer() {
+        if (!heroFocused || currentTab != HOME) return
+        val item = heroItems.getOrNull(heroIndex) ?: return
+        val id = heroInfos[heroKey(item)]?.trailer.orEmpty()
+        if (id.isNotBlank()) trailer.play(id)
+    }
+
+    private fun stopTrailer() {
+        uiHandler.removeCallbacks(trailerStart)
+        if (trailer.isActive) trailer.stop()
+        findViewById<View>(R.id.heroFade).animate().alpha(1f).setDuration(250).start()
     }
 
     private fun startHeroTicker() {
         uiHandler.removeCallbacks(heroTick)
-        if (heroItems.size > 1) uiHandler.postDelayed(heroTick, HERO_MS)
+        if (heroItems.size > 1 && !heroFocused) uiHandler.postDelayed(heroTick, HERO_MS)
     }
 
     private fun stopHeroTicker() = uiHandler.removeCallbacks(heroTick)
@@ -231,10 +289,12 @@ class HomeActivity : AppCompatActivity() {
         val item = heroItems.getOrNull(i) ?: return
         heroIndex = i
         val key = heroKey(item)
+        stopTrailer()                                       // trocou de item: o trailer anterior sai
         findViewById<TextView>(R.id.heroTag).text = if (item.isSeries) "SÉRIE" else "FILME"
         findViewById<TextView>(R.id.heroTitle).text = item.title
         findViewById<TextView>(R.id.heroPlay).text = if (item.isSeries) "\u25B6  Ver episódios" else "\u25B6  Assistir"
         bindHero(item, if (heroInfos.containsKey(key)) heroInfos[key] else null)
+        bindHeroSide(i)
         // pontinhos: o atual fica mais largo e brilhante
         val dots = findViewById<android.widget.LinearLayout>(R.id.heroDots)
         for (k in 0 until dots.childCount) {
@@ -248,24 +308,55 @@ class HomeActivity : AppCompatActivity() {
             val r = repo ?: return
             lifecycleScope.launch {
                 val info = when (val p = item.payload) {
-                    is SeriesRef -> r.seriesInfo(p)
-                    is StreamRef -> r.vodInfo(p.url)
+                    is SeriesRef -> r.seriesInfo(p, item.title)
+                    is StreamRef -> r.vodInfo(p.url, item.title)
                     else -> null
                 }
                 heroInfos[key] = info
-                if (info != null && heroItems.getOrNull(heroIndex)?.let(::heroKey) == key) bindHero(item, info)
+                if (info != null && heroItems.getOrNull(heroIndex)?.let(::heroKey) == key) {
+                    bindHero(item, info)
+                    scheduleTrailer()                       // as informações (e o trailer) chegaram com o foco já aqui
+                }
             }
+        } else scheduleTrailer()
+    }
+
+    /** Miniaturas "a seguir": os próximos itens do destaque. */
+    private fun bindHeroSide(current: Int) {
+        val side = findViewById<android.widget.LinearLayout>(R.id.heroSide)
+        val n = heroItems.size
+        for (k in 0 until side.childCount) {
+            val t = side.getChildAt(k)
+            val next = if (n > 1 && k < n - 1) heroItems[(current + 1 + k) % n] else null
+            t.visibility = if (next == null) View.INVISIBLE else View.VISIBLE
+            if (next == null) continue
+            val img = heroInfos[heroKey(next)]?.backdrop?.takeIf { it.isNotBlank() } ?: next.imageUrl
+            t.findViewById<ImageView>(R.id.sideImage).load(img) { crossfade(250) }
+            t.findViewById<TextView>(R.id.sideTitle).text = next.title
         }
     }
 
     private fun bindHero(item: HomeItem, info: VodInfo?) {
+        // categoria · ano · temporadas (ou duração) · nota
+        val category = (info?.genre?.takeIf { it.isNotBlank() } ?: item.subtitle).split(",", "/").first().trim()
+        val seasons = info?.seasons?.takeIf { it > 0 }?.let { if (it == 1) "1 temporada" else "$it temporadas" }
         val meta = listOfNotNull(
+            category.takeIf { it.isNotBlank() },
             info?.year?.takeIf { it.isNotBlank() },
-            info?.duration?.takeIf { it.isNotBlank() },
-            info?.rating?.takeIf { it.isNotBlank() }?.let { "★ $it" },
-            (info?.genre?.takeIf { it.isNotBlank() } ?: item.subtitle).takeIf { it.isNotBlank() }
+            seasons ?: info?.duration?.takeIf { it.isNotBlank() },
+            info?.rating?.takeIf { it.isNotBlank() }?.let { "★ $it" }
         ).joinToString("  ·  ")
         findViewById<TextView>(R.id.heroMeta).text = meta
+        findViewById<TextView>(R.id.heroAge).apply {
+            val age = info?.ageRating?.trim().orEmpty()
+            text = if (age.all(Char::isDigit) && age != "0") "$age+" else age
+            visibility = if (age.isBlank()) View.GONE else View.VISIBLE
+        }
+        // etiquetas: novo = entrou no catálogo nos últimos 30 dias; popular = nota alta
+        val isNew = item.added > 0 && System.currentTimeMillis() / 1000 - item.added < NEW_DAYS * 86400L
+        val score = info?.rating?.replace(',', '.')?.toDoubleOrNull() ?: 0.0
+        findViewById<View>(R.id.heroTagNew).visibility = if (isNew) View.VISIBLE else View.GONE
+        findViewById<View>(R.id.heroTagPop).visibility = if (score >= POPULAR_SCORE) View.VISIBLE else View.GONE
         findViewById<TextView>(R.id.heroDesc).text =
             info?.plot?.takeIf { it.isNotBlank() } ?: item.description
         val img = info?.backdrop?.takeIf { it.isNotBlank() } ?: item.imageUrl
@@ -275,7 +366,17 @@ class HomeActivity : AppCompatActivity() {
     /** Início: destaque + fileiras (continuar assistindo, filmes e séries novos, algumas categorias). */
     private fun loadHome() {
         val r = repo ?: return
-        if (!r.isCached(1) || !r.isCached(2)) findViewById<View>(R.id.loading).visibility = View.VISIBLE
+        val cfg = loadedCfg ?: return
+        val profile = loadedProfile
+        var snapshotShown = false
+        if (!r.isCached(1) || !r.isCached(2)) {
+            // catálogo ainda não está em memória: mostra a cópia da última vez na hora e segue carregando
+            val snap = HomeSnapshot.load(this, cfg, profile)
+            if (snap != null) {
+                applyHome(listOfNotNull(resumeRow()) + snap.rows, snap.hero)
+                snapshotShown = true
+            } else findViewById<View>(R.id.loading).visibility = View.VISIBLE
+        }
         lifecycleScope.launch {
             val (movies, series) = try {
                 coroutineScope {
@@ -293,34 +394,53 @@ class HomeActivity : AppCompatActivity() {
             if (currentTab != HOME) return@launch
             val rows = homeRows(movies, series)
             if (rows.isEmpty()) {
-                Toast.makeText(this@HomeActivity, "Esta lista não tem filmes nem séries.", Toast.LENGTH_SHORT).show()
-                heroBox.visibility = View.GONE
+                if (!snapshotShown) {
+                    Toast.makeText(this@HomeActivity, "Esta lista não tem filmes nem séries.", Toast.LENGTH_SHORT).show()
+                    heroBox.visibility = View.GONE
+                }
                 return@launch
             }
-            this@HomeActivity.rows = rows
-            catAdapter = null
-            catList.adapter = null
-            rowsAdapter = RowsAdapter(rows, ::onItemFocused, ::onItemClicked)
-            rowsList.adapter = rowsAdapter
-            rowsList.visibility = View.VISIBLE
-            gridList.visibility = View.GONE
-            fadeIn(rowsList)
             // destaque: alterna filmes e séries mais recentes
             val m = movies.firstOrNull()?.items.orEmpty().take(HERO_COUNT)
             val s = series.firstOrNull()?.items.orEmpty().take(HERO_COUNT)
             val mix = ArrayList<HomeItem>()
             for (k in 0 until maxOf(m.size, s.size)) { m.getOrNull(k)?.let { x -> mix.add(x) }; s.getOrNull(k)?.let { x -> mix.add(x) } }
-            setHero(mix.filter { !it.imageUrl.isNullOrBlank() }.ifEmpty { mix }.take(HERO_COUNT * 2))
-            fadeIn(heroBox)
+            val hero = mix.filter { !it.imageUrl.isNullOrBlank() }.ifEmpty { mix }.take(HERO_COUNT * 2)
+
+            // guarda a cópia para a próxima abertura (fora da thread principal)
+            val keep = rows.filter { it.style != RowStyle.CARD }
+            lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) { HomeSnapshot.save(this@HomeActivity, cfg, profile, keep, hero) }
+
+            // se a pessoa já está navegando pela cópia, não troca a tela debaixo do foco dela
+            val f = currentFocus
+            val busy = snapshotShown && f != null && (isInside(f, rowsList) || isInside(f, heroBox))
+            if (!busy) applyHome(rows, hero)
             r.prefetch(0)
         }
+    }
+
+    private fun resumeRow(): HomeRow? {
+        val resume = history.row(1)?.items.orEmpty() + history.row(2)?.items.orEmpty()
+        return if (resume.isEmpty()) null else HomeRow("Continuar", "assistindo", RowStyle.CARD, resume.take(20))
+    }
+
+    private fun applyHome(rows: List<HomeRow>, hero: List<HomeItem>) {
+        this.rows = rows
+        catAdapter = null
+        catList.adapter = null
+        rowsAdapter = RowsAdapter(rows, ::onItemFocused, ::onItemClicked)
+        rowsList.adapter = rowsAdapter
+        rowsList.visibility = View.VISIBLE
+        gridList.visibility = View.GONE
+        fadeIn(rowsList)
+        setHero(hero)
+        fadeIn(heroBox)
     }
 
     private fun homeRows(movies: List<HomeRow>, series: List<HomeRow>): List<HomeRow> {
         val xtream = loadedCfg?.type == SourceType.XTREAM
         val out = ArrayList<HomeRow>()
-        val resume = history.row(1)?.items.orEmpty() + history.row(2)?.items.orEmpty()
-        if (resume.isNotEmpty()) out += HomeRow("Continuar", "assistindo", RowStyle.CARD, resume.take(20))
+        resumeRow()?.let { out += it }
         movies.firstOrNull()?.let { out += if (xtream) it.copy(title = "Filmes", highlight = "adicionados recentemente") else it }
         series.firstOrNull()?.let { out += if (xtream) it.copy(title = "Séries", highlight = "adicionadas recentemente") else it }
         val mo = movies.drop(1).take(3)
@@ -333,6 +453,10 @@ class HomeActivity : AppCompatActivity() {
         const val HOME = 3
         const val HERO_MS = 8000L
         const val HERO_COUNT = 4
+        const val SIDE_COUNT = 3
+        const val TRAILER_DELAY_MS = 1200L     // espera o foco "assentar" antes de carregar o trailer
+        const val NEW_DAYS = 30
+        const val POPULAR_SCORE = 7.0
     }
 
     // ---------- lista de categorias que desliza para dentro ----------
@@ -452,6 +576,7 @@ class HomeActivity : AppCompatActivity() {
         tabs.forEachIndexed { idx, t -> t.isActivated = idx == i }
         heroBox.visibility = View.GONE
         stopHeroTicker()
+        stopTrailer()
         val top = if (i == HOME) 290 else 196
         (rowsList.layoutParams as FrameLayout.LayoutParams).topMargin = (top * resources.displayMetrics.density).toInt()
         rowsList.requestLayout()
@@ -564,7 +689,9 @@ class HomeActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         uiHandler.removeCallbacks(applyFocus)
+        uiHandler.removeCallbacks(trailerStart)
         stopHeroTicker()
+        trailer.destroy()
         super.onDestroy()
     }
 
@@ -595,12 +722,15 @@ class HomeActivity : AppCompatActivity() {
 
     override fun onStart() {
         super.onStart()
+        trailer.resume()
         if (currentTab == HOME) startHeroTicker()
         if (currentTab == 0) live.start()          // volta do player: retoma o canal (e o que trocou na tela cheia)
     }
 
     override fun onStop() {
         stopHeroTicker()
+        stopTrailer()
+        trailer.pause()
         live.stop()                                // não deixa o vídeo tocando em segundo plano
         super.onStop()
     }

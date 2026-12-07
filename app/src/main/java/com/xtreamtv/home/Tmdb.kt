@@ -1,0 +1,170 @@
+package com.xtreamtv.home
+
+import android.content.Context
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import org.json.JSONObject
+import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
+
+/**
+ * Complementa os dados do servidor com o TMDB (themoviedb.org): sinopse, ano, nota, temporadas,
+ * classificação indicativa (Brasil), imagem de fundo e trailer. Só preenche o que o servidor deixou
+ * em branco. A chave é opcional e fica nas configurações da lista; sem ela não faz nada.
+ */
+object Tmdb {
+    private var sp: android.content.SharedPreferences? = null
+
+    /** Chamar uma vez ao abrir o app (XtreamApp). */
+    fun init(ctx: Context) { sp = ctx.applicationContext.getSharedPreferences("tmdb", Context.MODE_PRIVATE) }
+
+    /** Chave do TMDB que a pessoa colocou (vazia = TMDB desligado). Aceita a chave v3 ou o token v4. */
+    var key: String
+        get() = sp?.getString("key", "").orEmpty().trim()
+        set(v) {
+            sp?.edit()?.putString("key", v.trim())?.apply()
+            cache.clear(); misses.clear()          // chave nova: refaz as buscas
+        }
+
+    val enabled get() = key.isNotEmpty()
+
+    private val http = OkHttpClient.Builder()
+        .connectTimeout(8, TimeUnit.SECONDS).readTimeout(12, TimeUnit.SECONDS).build()
+
+    // por título: não repete a busca ao voltar para o mesmo filme/série
+    private val cache = ConcurrentHashMap<String, VodInfo>()
+    private val misses = ConcurrentHashMap.newKeySet<String>()
+
+    private const val API = "https://api.themoviedb.org/3"
+    private const val IMG = "https://image.tmdb.org/t/p/w1280"
+
+    /** Devolve [base] com os campos vazios preenchidos pelo TMDB (ou só os do TMDB se [base] for nulo). */
+    suspend fun enrich(base: VodInfo?, title: String, isSeries: Boolean): VodInfo? {
+        if (!enabled || title.isBlank()) return base
+        // já está completo: não gasta rede
+        if (base != null && base.trailer.isNotBlank() && base.plot.isNotBlank() && base.ageRating.isNotBlank() &&
+            base.backdrop.isNotBlank() && (!isSeries || base.seasons > 0)) return base
+        val (name, yearInTitle) = clean(title)
+        val ck = (if (isSeries) "s|" else "m|") + name.lowercase() + "|" + (base?.year?.ifBlank { yearInTitle } ?: yearInTitle)
+        if (ck in misses) return base
+        val found = cache[ck] ?: withContext(Dispatchers.IO) {
+            try { lookup(name, base?.year?.ifBlank { null } ?: yearInTitle, isSeries) } catch (e: Exception) { null }
+        }
+        if (found == null) { misses.add(ck); return base }
+        cache[ck] = found
+        return merge(base, found)
+    }
+
+    private fun merge(a: VodInfo?, t: VodInfo): VodInfo {
+        if (a == null) return t
+        fun pick(x: String, y: String) = x.ifBlank { y }
+        return a.copy(
+            plot = pick(a.plot, t.plot), genre = pick(a.genre, t.genre), year = pick(a.year, t.year),
+            rating = pick(a.rating, t.rating), duration = pick(a.duration, t.duration),
+            ageRating = pick(a.ageRating, t.ageRating), backdrop = pick(a.backdrop, t.backdrop),
+            trailer = pick(a.trailer, t.trailer), seasons = if (a.seasons > 0) a.seasons else t.seasons,
+            cast = pick(a.cast, t.cast), director = pick(a.director, t.director)
+        )
+    }
+
+    /** Tira do título o que as listas IPTV costumam colar: "(2020)", "[4K]", "PT-BR", "S01"... */
+    private fun clean(raw: String): Pair<String, String> {
+        val year = Regex("[(\\[]((?:19|20)\\d{2})[)\\]]").find(raw)?.groupValues?.get(1).orEmpty()
+        var s = raw
+            .replace(Regex("[(\\[][^)\\]]*[)\\]]"), " ")
+            .replace(Regex("^\\s*[A-Z]{2,3}\\s*[|:\\-]\\s*"), "")          // "PT | Título", "BR - Título"
+            .replace(Regex("\\b(4K|UHD|FHD|HD|SD|HDR|DUAL|DUBLADO|LEGENDADO|LEG|DUB|NACIONAL)\\b", RegexOption.IGNORE_CASE), " ")
+            .replace(Regex("\\bS\\d{1,2}(E\\d{1,3})?\\b", RegexOption.IGNORE_CASE), " ")
+            .replace(Regex("\\s+"), " ").trim(' ', '-', '|', ':')
+        if (s.isBlank()) s = raw.trim()
+        return s to year
+    }
+
+    /** Testa uma chave: true = vale, false = o TMDB recusou, null = não deu para verificar (sem rede). */
+    fun check(k: String): Boolean? = try {
+        val v4 = k.startsWith("eyJ")
+        val url = "$API/configuration".toHttpUrl().newBuilder().apply { if (!v4) addQueryParameter("api_key", k) }.build()
+        val req = Request.Builder().url(url).apply { if (v4) header("Authorization", "Bearer $k") }.build()
+        http.newCall(req).execute().use { r -> if (r.isSuccessful) true else if (r.code == 401 || r.code == 403) false else null }
+    } catch (e: Exception) { null }
+
+    private fun get(path: String, vararg params: Pair<String, String>): JSONObject? {
+        val key = key
+        val url = "$API$path".toHttpUrl().newBuilder().apply {
+            params.forEach { (k, v) -> addQueryParameter(k, v) }
+            if (!key.startsWith("eyJ")) addQueryParameter("api_key", key)     // chave v3
+        }.build()
+        val req = Request.Builder().url(url).apply {
+            if (key.startsWith("eyJ")) header("Authorization", "Bearer $key") // token v4
+        }.build()
+        http.newCall(req).execute().use { r ->
+            if (!r.isSuccessful) return null
+            return JSONObject(r.body?.string().orEmpty())
+        }
+    }
+
+    private fun lookup(name: String, year: String, series: Boolean): VodInfo? {
+        val kind = if (series) "tv" else "movie"
+        fun search(withYear: Boolean) = get("/search/$kind",
+            "query" to name, "language" to "pt-BR", "include_adult" to "false",
+            *(if (withYear && year.isNotBlank()) arrayOf((if (series) "first_air_date_year" else "year") to year) else emptyArray())
+        )?.optJSONArray("results")?.optJSONObject(0)
+        val hit = search(true) ?: search(false) ?: return null
+        val id = hit.optInt("id", 0).takeIf { it > 0 } ?: return null
+        val d = get("/$kind/$id",
+            "language" to "pt-BR",
+            "append_to_response" to if (series) "videos,content_ratings" else "videos,release_dates",
+            "include_video_language" to "pt,en,null"
+        ) ?: return null
+
+        val date = d.optString(if (series) "first_air_date" else "release_date")
+        val vote = d.optDouble("vote_average", 0.0)
+        val genres = d.optJSONArray("genres")?.let { g -> (0 until g.length()).map { g.getJSONObject(it).optString("name") } }.orEmpty()
+        val runtime = if (series) d.optJSONArray("episode_run_time")?.optInt(0, 0) ?: 0 else d.optInt("runtime", 0)
+        return VodInfo(
+            plot = d.optString("overview"),
+            genre = genres.joinToString(", "),
+            year = date.take(4).takeIf { it.length == 4 } ?: "",
+            rating = if (vote > 0) String.format(Locale.US, "%.1f", vote) else "",
+            duration = if (runtime > 0) (if (runtime >= 60) "${runtime / 60}h ${runtime % 60}min" else "${runtime}min") else "",
+            ageRating = ageBr(d, series),
+            backdrop = d.optString("backdrop_path").takeIf { it.startsWith("/") }?.let { IMG + it } ?: "",
+            trailer = trailerId(d.optJSONObject("videos")?.optJSONArray("results")),
+            seasons = if (series) d.optInt("number_of_seasons", 0) else 0
+        )
+    }
+
+    /** Melhor vídeo do YouTube: trailer oficial em português, depois em inglês, depois teaser. */
+    private fun trailerId(list: org.json.JSONArray?): String {
+        if (list == null) return ""
+        val vids = (0 until list.length()).map { list.getJSONObject(it) }
+            .filter { it.optString("site") == "YouTube" && it.optString("key").isNotBlank() }
+        fun score(v: JSONObject) =
+            (if (v.optString("type") == "Trailer") 4 else if (v.optString("type") == "Teaser") 2 else 0) +
+                (if (v.optBoolean("official")) 1 else 0) +
+                (if (v.optString("iso_639_1") == "pt") 2 else 0)
+        return vids.filter { it.optString("type") == "Trailer" || it.optString("type") == "Teaser" }
+            .maxByOrNull(::score)?.optString("key").orEmpty()
+    }
+
+    /** Classificação indicativa do Brasil: "L", "10", "12", "14", "16" ou "18". */
+    private fun ageBr(d: JSONObject, series: Boolean): String {
+        if (series) {
+            val l = d.optJSONObject("content_ratings")?.optJSONArray("results") ?: return ""
+            for (i in 0 until l.length()) l.getJSONObject(i).let { if (it.optString("iso_3166_1") == "BR") return it.optString("rating") }
+            return ""
+        }
+        val l = d.optJSONObject("release_dates")?.optJSONArray("results") ?: return ""
+        for (i in 0 until l.length()) {
+            val c = l.getJSONObject(i)
+            if (c.optString("iso_3166_1") != "BR") continue
+            val rs = c.optJSONArray("release_dates") ?: continue
+            for (j in 0 until rs.length()) rs.getJSONObject(j).optString("certification").takeIf { it.isNotBlank() }?.let { return it }
+        }
+        return ""
+    }
+}
