@@ -8,7 +8,22 @@ import android.os.Looper
 import android.view.KeyEvent
 import android.view.View
 import android.view.WindowManager
+import android.view.Gravity
+import android.view.ViewGroup
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import androidx.activity.OnBackPressedCallback
+import androidx.core.content.ContextCompat
+import androidx.media3.common.TrackSelectionOverride
+import androidx.media3.common.TrackSelectionParameters
+import android.widget.ProgressBar
 import android.widget.TextView
+import androidx.lifecycle.lifecycleScope
+import androidx.media3.common.VideoSize
+import coil.load
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import androidx.annotation.OptIn
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.WindowCompat
@@ -51,6 +66,39 @@ class VodPlayerActivity : AppCompatActivity() {
     private var tab = 0
     private var startMs = 0L
 
+    // troca de canais (só Ao Vivo, quando veio da Home)
+    private var queueItems: List<HomeItem> = emptyList()
+    private var queueIndex = -1
+    private var epgRef: StreamRef? = null
+    private var epgJob: Job? = null
+    private var videoLabel = ""
+    private enum class MenuKind(val type: Int, val title: String) {
+        SUBS(C.TRACK_TYPE_TEXT, "LEGENDAS"), AUDIO(C.TRACK_TYPE_AUDIO, "ÁUDIO"), VIDEO(C.TRACK_TYPE_VIDEO, "QUALIDADE")
+    }
+    private var menuKind: MenuKind? = null
+    private lateinit var backCb: OnBackPressedCallback
+
+    /** Atualiza o "-1:05:55" (tempo restante) do controle. */
+    private val tick = object : Runnable {
+        override fun run() {
+            val p = player
+            if (p != null && tab != 0) {
+                val d = p.duration
+                if (d > 0) playerView.findViewById<TextView>(R.id.ctlRemaining)
+                    ?.text = "-" + clock(d - p.currentPosition)
+            }
+            handler.postDelayed(this, 1000)
+        }
+    }
+
+    private fun clock(ms: Long): String {
+        val s = (ms / 1000).coerceAtLeast(0)
+        val h = s / 3600; val m = (s % 3600) / 60; val sec = s % 60
+        return if (h > 0) "%d:%02d:%02d".format(h, m, sec) else "%d:%02d".format(m, sec)
+    }
+
+    private val hideInfo = Runnable { findViewById<View>(R.id.infoPanel).visibility = View.GONE }
+
     private val handler = Handler(Looper.getMainLooper())
     private var retries = 0
     private var triedAlternate = false
@@ -80,9 +128,26 @@ class VodPlayerActivity : AppCompatActivity() {
             isSeries = intent.getBooleanExtra(EXTRA_SERIES, false)
         )
         if (url.isNotBlank()) history.saveLast(tab, item, url)
+        if (tab == 0) {
+            val q = PlaybackQueue
+            val cur = q.items.getOrNull(q.index)
+            if (cur != null && (cur.payload as? StreamRef)?.url == url) {
+                queueItems = q.items; queueIndex = q.index; epgRef = cur.payload as StreamRef
+            }
+        }
         playerView = findViewById(R.id.player)
         // Ao Vivo não tem barra de busca
         playerView.useController = tab != 0
+
+        // controles no estilo Apple TV: título, botões (legendas/áudio/qualidade) e menu de vidro
+        playerView.findViewById<TextView>(R.id.ctlTitle)?.text = item.title
+        playerView.findViewById<View>(R.id.btnSubs)?.setOnClickListener { toggleMenu(MenuKind.SUBS) }
+        playerView.findViewById<View>(R.id.btnAudio)?.setOnClickListener { toggleMenu(MenuKind.AUDIO) }
+        playerView.findViewById<View>(R.id.btnQuality)?.setOnClickListener { toggleMenu(MenuKind.VIDEO) }
+        backCb = object : OnBackPressedCallback(false) {
+            override fun handleOnBackPressed() { closeMenu() }
+        }
+        onBackPressedDispatcher.addCallback(this, backCb)
     }
 
     override fun onStart() {
@@ -140,12 +205,232 @@ class VodPlayerActivity : AppCompatActivity() {
                 }
             }
 
+            override fun onVideoSizeChanged(size: VideoSize) {
+                videoLabel = describeVideo(p, size)
+                updateResolution()
+            }
+
             override fun onPlayerError(error: PlaybackException) = handleError(p, error)
         })
         p.setMediaItem(MediaItem.fromUri(url))
         if (startMs > 0) p.seekTo(startMs)
         p.prepare()
         p.playWhenReady = true
+        showInfo()
+        handler.removeCallbacks(tick)
+        handler.post(tick)
+    }
+
+    // ---------- menu de legendas / áudio / qualidade ----------
+    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+
+    private fun changeTracks(f: TrackSelectionParameters.Builder.() -> Unit) {
+        val p = player ?: return
+        p.trackSelectionParameters = p.trackSelectionParameters.buildUpon().apply(f).build()
+    }
+
+    private fun toggleMenu(kind: MenuKind) { if (menuKind == kind) closeMenu() else openMenu(kind) }
+
+    private fun closeMenu() {
+        menuKind = null
+        backCb.isEnabled = false
+        findViewById<View>(R.id.trackMenu).visibility = View.GONE
+        playerView.controllerShowTimeoutMs = 4000
+        playerView.showController()
+    }
+
+    private class Entry(val label: String, val checked: Boolean, val sortKey: Int, val action: () -> Unit)
+
+    private fun trackLabel(f: androidx.media3.common.Format, n: Int): String {
+        val lang = f.language?.takeIf { it.isNotBlank() && it != "und" }
+            ?.let { java.util.Locale(it).displayLanguage.replaceFirstChar { c -> c.uppercase() } }
+        val base = f.label?.takeIf { it.isNotBlank() } ?: lang ?: "Faixa $n"
+        return if (f.channelCount >= 6) "$base · 5.1" else base
+    }
+
+    private fun openMenu(kind: MenuKind) {
+        val p = player ?: return
+        val params = p.trackSelectionParameters
+        val type = kind.type
+        val entries = ArrayList<Entry>()
+        val disabled = params.disabledTrackTypes.contains(type)
+        val noOverride = params.overrides.keys.none { it.type == type }
+
+        entries += Entry("Auto", noOverride && !disabled, Int.MAX_VALUE) {
+            changeTracks { clearOverridesOfType(type); setTrackTypeDisabled(type, false) }
+        }
+        if (kind == MenuKind.SUBS) entries += Entry("Desativadas", disabled, Int.MAX_VALUE - 1) {
+            changeTracks { setTrackTypeDisabled(type, true) }
+        }
+        val heights = HashSet<Int>()
+        var n = 0
+        for (g in p.currentTracks.groups) {
+            if (g.type != type) continue
+            for (i in 0 until g.length) {
+                if (!g.isTrackSupported(i)) continue
+                val f = g.getTrackFormat(i)
+                n++
+                val label: String
+                var key = 0
+                if (kind == MenuKind.VIDEO) {
+                    if (f.height <= 0 || !heights.add(f.height)) continue
+                    label = "${f.height}p"; key = f.height
+                } else label = trackLabel(f, n)
+                val checked = params.overrides[g.mediaTrackGroup]?.trackIndices?.contains(i) == true
+                entries += Entry(label, checked, key) {
+                    changeTracks {
+                        setOverrideForType(TrackSelectionOverride(g.mediaTrackGroup, i))
+                        setTrackTypeDisabled(type, false)
+                    }
+                }
+            }
+        }
+        // qualidade: maiores primeiro, depois Auto no topo
+        val sorted = if (kind == MenuKind.VIDEO)
+            entries.sortedWith(compareByDescending<Entry> { it.sortKey })
+        else entries
+
+        val list = findViewById<LinearLayout>(R.id.menuList)
+        list.removeAllViews()
+        findViewById<TextView>(R.id.menuTitle).text = kind.title
+        var focusRow: View? = null
+        for (e in sorted) {
+            val row = menuRow(e)
+            list.addView(row)
+            if (e.checked && focusRow == null) focusRow = row
+        }
+        if (sorted.size <= 1 && kind != MenuKind.SUBS) list.addView(TextView(this).apply {
+            text = "Sem outras opções neste conteúdo"
+            setTextColor(0x99FFFFFF.toInt()); textSize = 12f
+            setPadding(dp(14), dp(6), dp(14), dp(6))
+        })
+        (list.parent as? ScrollView)?.layoutParams?.let {
+            it.height = if (sorted.size > 6) dp(6 * 42) else ViewGroup.LayoutParams.WRAP_CONTENT
+        }
+
+        menuKind = kind
+        backCb.isEnabled = true
+        playerView.showController()
+        playerView.controllerShowTimeoutMs = 0          // não esconde os controles com o menu aberto
+        findViewById<View>(R.id.trackMenu).visibility = View.VISIBLE
+        list.post { (focusRow ?: list.getChildAt(0))?.requestFocus() }
+    }
+
+    private fun menuRow(e: Entry): View {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            isFocusable = true
+            isClickable = true
+            setPadding(dp(14), 0, dp(14), 0)
+            background = ContextCompat.getDrawable(this@VodPlayerActivity, R.drawable.bg_menu_item)
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(40))
+                .apply { topMargin = dp(2) }
+        }
+        val colors = ContextCompat.getColorStateList(this, R.color.menu_text)
+        row.addView(TextView(this).apply {
+            text = e.label; textSize = 14f; maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            setTextColor(colors); isDuplicateParentStateEnabled = true
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        row.addView(TextView(this).apply {
+            text = if (e.checked) "✓" else ""; textSize = 14f
+            setTextColor(colors); isDuplicateParentStateEnabled = true
+        })
+        row.setOnClickListener { e.action(); closeMenu() }
+        return row
+    }
+
+    // ---------- informações do canal, agora/depois, resolução ----------
+    private fun describeVideo(p: ExoPlayer, size: VideoSize): String {
+        if (size.height <= 0) return ""
+        val h = size.height
+        val q = when {
+            h >= 2000 -> "4K"; h >= 1400 -> "2K"; h >= 1000 -> "Full HD"; h >= 700 -> "HD"; else -> "SD"
+        }
+        val f = p.videoFormat
+        val codec = when (f?.sampleMimeType) {
+            "video/avc" -> "H.264"; "video/hevc" -> "H.265"; "video/av01" -> "AV1"
+            "video/mpeg2" -> "MPEG-2"; "video/x-vnd.on2.vp9" -> "VP9"; else -> null
+        }
+        val fps = f?.frameRate?.takeIf { it > 0f }?.let { "${Math.round(it)} fps" }
+        return listOfNotNull("$q ${size.width}x$h", fps, codec).joinToString(" · ")
+    }
+
+    private fun updateResolution() {
+        findViewById<TextView>(R.id.infoRes).apply {
+            text = videoLabel
+            visibility = if (videoLabel.isEmpty()) View.GONE else View.VISIBLE
+        }
+    }
+
+    /** Mostra o painel por alguns segundos; no Ao Vivo busca também o agora/depois do canal. */
+    private fun showInfo() {
+        val live = tab == 0
+        findViewById<ImageView>(R.id.infoLogo).apply {
+            if (item.imageUrl.isNullOrBlank()) visibility = View.GONE
+            else { visibility = View.VISIBLE; load(item.imageUrl) }
+        }
+        findViewById<TextView>(R.id.infoNumber).apply {
+            text = if (live && queueIndex >= 0) (queueIndex + 1).toString() else ""
+            visibility = if (text.isEmpty()) View.GONE else View.VISIBLE
+        }
+        findViewById<TextView>(R.id.infoName).text = item.title
+        findViewById<TextView>(R.id.infoGroup).text = item.subtitle
+        findViewById<TextView>(R.id.infoNow).text = ""
+        findViewById<TextView>(R.id.infoNext).text = ""
+        findViewById<ProgressBar>(R.id.infoProgress).visibility = View.GONE
+        updateResolution()
+        findViewById<View>(R.id.infoPanel).visibility = View.VISIBLE
+        handler.removeCallbacks(hideInfo)
+        handler.postDelayed(hideInfo, 6_000)
+
+        epgJob?.cancel()
+        val ref = epgRef
+        if (live && ref != null && ref.epgId.isNotBlank()) {
+            epgJob = lifecycleScope.launch {
+                val epg = PlaybackQueue.repo?.nowNext(ref) ?: return@launch
+                if (epgRef !== ref) return@launch                      // já trocou de canal
+                val f = java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault())
+                epg.now?.let {
+                    findViewById<TextView>(R.id.infoNow).text =
+                        "Agora: ${it.title}  ${f.format(it.startMs)}–${f.format(it.stopMs)}"
+                    val total = (it.stopMs - it.startMs).coerceAtLeast(1)
+                    findViewById<ProgressBar>(R.id.infoProgress).apply {
+                        progress = ((System.currentTimeMillis() - it.startMs) * 100 / total).toInt().coerceIn(0, 100)
+                        visibility = View.VISIBLE
+                    }
+                }
+                epg.next?.let {
+                    findViewById<TextView>(R.id.infoNext).text = "Depois: ${it.title}  ${f.format(it.startMs)}"
+                }
+            }
+        }
+    }
+
+    /** +1 = próximo canal, -1 = anterior (dá a volta no fim da lista). */
+    private fun zap(delta: Int) {
+        val n = queueItems.size
+        if (n < 2) return
+        val i = ((queueIndex + delta) % n + n) % n
+        val next = queueItems[i]
+        val ref = next.payload as? StreamRef ?: return
+        queueIndex = i
+        PlaybackQueue.index = i
+        epgRef = ref
+        url = ref.url
+        item = HomeItem(id = ref.url, title = next.title, subtitle = next.subtitle, imageUrl = next.imageUrl)
+        retries = 0; triedAlternate = false; videoLabel = ""
+        handler.removeCallbacksAndMessages(null)
+        hideMessage()
+        history.saveLast(tab, item, url)
+        player?.apply {
+            setMediaItem(MediaItem.fromUri(url))
+            prepare()
+            playWhenReady = true
+        }
+        showInfo()
     }
 
     // ---------- erros ----------
@@ -250,6 +535,13 @@ class VodPlayerActivity : AppCompatActivity() {
     // Teclas de mídia e D-pad: OK mostra os controles; esquerda/direita pulam 10s em VOD.
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         val p = player
+        if (tab == 0) {
+            when (keyCode) {
+                KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_CHANNEL_UP, KeyEvent.KEYCODE_PAGE_UP -> { zap(+1); return true }
+                KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_CHANNEL_DOWN, KeyEvent.KEYCODE_PAGE_DOWN -> { zap(-1); return true }
+                KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_INFO -> { showInfo(); return true }
+            }
+        }
         if (p != null && tab != 0 && !playerView.isControllerFullyVisible) {
             when (keyCode) {
                 KeyEvent.KEYCODE_DPAD_LEFT -> { p.seekTo((p.currentPosition - 10_000).coerceAtLeast(0)); return true }

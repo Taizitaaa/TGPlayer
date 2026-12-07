@@ -44,6 +44,7 @@ class HomeActivity : AppCompatActivity() {
     private lateinit var rowsAdapter: RowsAdapter
     private lateinit var gridAdapter: PosterAdapter
     private val uiHandler = Handler(Looper.getMainLooper())
+    private var epgJob: kotlinx.coroutines.Job? = null
     private var pendingFocus: HomeItem? = null
     private var shownFocus: HomeItem? = null
     private val applyFocus = Runnable {
@@ -54,6 +55,15 @@ class HomeActivity : AppCompatActivity() {
         findViewById<TextView>(R.id.txtTitle).text = item.title
         findViewById<TextView>(R.id.txtDesc).text = item.description
         findViewById<ImageView>(R.id.backdrop).load(item.imageUrl) { crossfade(200) }
+        // guia de programação (EPG) dos canais ao vivo
+        epgJob?.cancel()
+        val ref = item.payload as? StreamRef
+        if (currentTab == 0 && ref != null && ref.epgId.isNotBlank()) {
+            epgJob = lifecycleScope.launch {
+                val epg = repo?.nowNext(ref) ?: return@launch
+                if (shownFocus === item) findViewById<TextView>(R.id.txtDesc).text = epg.text()
+            }
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -127,7 +137,7 @@ class HomeActivity : AppCompatActivity() {
         }
         if (cfg != loadedCfg) {            // primeira vez, lista ou perfil trocados
             loadedCfg = cfg
-            repo = ContentRepository(this, cfg)
+            repo = ContentRepository(applicationContext, cfg)
             currentTab = -1
             selectTab(0)
         }
@@ -149,6 +159,11 @@ class HomeActivity : AppCompatActivity() {
             val rows = try {
                 val catalog = r.rows(tab)                       // roda fora da thread principal
                 listOfNotNull(history.row(tab)) + catalog
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: OutOfMemoryError) {
+                Toast.makeText(this@HomeActivity, "Lista grande demais para a memória deste aparelho.", Toast.LENGTH_LONG).show()
+                emptyList()
             } catch (e: Exception) {
                 Toast.makeText(this@HomeActivity, "Erro ao carregar: ${e.message}", Toast.LENGTH_LONG).show()
                 emptyList()
@@ -221,7 +236,14 @@ class HomeActivity : AppCompatActivity() {
 
     private fun onItemClicked(item: HomeItem) {
         when (val p = item.payload) {
-            is StreamRef -> play(item, p.url, 0L)
+            is StreamRef -> {
+                if (currentTab == 0) {
+                    // canais da mesma categoria, para trocar de canal no player
+                    val list = rows.firstOrNull { r -> r.items.any { it === item } }?.items ?: listOf(item)
+                    PlaybackQueue.set(list, list.indexOfFirst { it === item }.coerceAtLeast(0), repo)
+                } else PlaybackQueue.clear()
+                play(item, p.url, 0L)
+            }
             is ResumeRef -> play(item, p.stream.url, p.positionMs)
             is SeriesRef -> startActivity(EpisodesActivity.intent(this, item, p))
         }

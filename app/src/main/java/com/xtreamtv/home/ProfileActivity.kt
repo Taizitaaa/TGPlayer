@@ -18,6 +18,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.xtreamtv.R
+import com.xtreamtv.XtreamApp
 
 /**
  * Primeira tela do app: "Escolha um perfil". Lista os perfis, com o "+" para criar um novo.
@@ -40,6 +41,21 @@ class ProfileActivity : AppCompatActivity() {
         list.layoutManager = LinearLayoutManager(this)
         refresh()
         if (store.all().isEmpty()) showEditor(null)     // primeira vez: já pede o nome
+        showLastCrash()
+    }
+
+    /** Se o app fechou sozinho da última vez, mostra o erro registrado (para enviar ao desenvolvedor). */
+    private fun showLastCrash() {
+        val f = java.io.File(filesDir, XtreamApp.CRASH_FILE)
+        if (!f.isFile) return
+        val text = runCatching { f.readText() }.getOrDefault("")
+        f.delete()
+        if (text.isBlank()) return
+        AlertDialog.Builder(this)
+            .setTitle("O app fechou da última vez")
+            .setMessage(text.take(1800))
+            .setPositiveButton("OK", null)
+            .show()
     }
 
     private fun refresh() {

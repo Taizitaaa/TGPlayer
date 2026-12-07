@@ -108,7 +108,7 @@
 
         <TextView android:id="@+id/txtDesc" android:layout_width="match_parent"
             android:layout_height="wrap_content" android:layout_marginTop="8dp"
-            android:ellipsize="end" android:lineSpacingMultiplier="1.15" android:maxLines="3"
+            android:ellipsize="end" android:lineSpacingMultiplier="1.15" android:maxLines="4"
             android:textColor="#D7DEE6" android:textSize="12sp" />
     </LinearLayout>
 

@@ -158,8 +158,11 @@ class XtreamApi(
                 id = it.str("stream_id"),
                 title = it.str("name"),
                 subtitle = cats[it.str("category_id")].orEmpty(),
-                imageUrl = it.str("stream_icon").ifBlank { null },
-                payload = StreamRef("$base/live/$user/$pass/${it.str("stream_id")}.${if (hls) "m3u8" else "ts"}")
+                imageUrl = null,                      // canais ao vivo: sem imagem (só filmes e séries)
+                payload = StreamRef(
+                    "$base/live/$user/$pass/${it.str("stream_id")}.${if (hls) "m3u8" else "ts"}",
+                    epgId = it.str("stream_id")
+                )
             ) to it.str("category_id")
         }
         return group(items, cats, RowStyle.POSTER)
@@ -205,6 +208,20 @@ class XtreamApi(
         val recent = raw.sortedByDescending { it.optLong("last_modified", 0) }.take(30).mapNotNull { o -> byId[o.str("series_id")] }
         return listOf(HomeRow("Séries", "adicionadas", RowStyle.POSTER, recent)) +
             group(items, cats, RowStyle.POSTER)
+    }
+
+    /** Programação curta (agora e próximos) de um canal ao vivo. Os textos vêm em base64. */
+    suspend fun shortEpg(streamId: String): List<Programme> {
+        val arr = getObject(url("get_short_epg", "&stream_id=$streamId&limit=4")).optJSONArray("epg_listings")
+            ?: return emptyList()
+        fun decode(s: String) = runCatching {
+            String(android.util.Base64.decode(s, android.util.Base64.DEFAULT), Charsets.UTF_8).ifBlank { s }
+        }.getOrDefault(s)
+        return arr.objects().mapNotNull {
+            val start = it.str("start_timestamp").toLongOrNull() ?: return@mapNotNull null
+            val stop = it.str("stop_timestamp").toLongOrNull() ?: return@mapNotNull null
+            Programme(decode(it.str("title")), start * 1000, stop * 1000)
+        }
     }
 
     /** Temporadas e episódios de uma série (para a tela de detalhes/episódios). */
@@ -263,6 +280,7 @@ fun normalizeServer(raw: String): String {
     return s.trimEnd('/')
 }
 
-data class StreamRef(val url: String)
+/** [epgId]: id do canal na grade (stream_id no Xtream, tvg-id na M3U); vazio = sem guia. */
+data class StreamRef(val url: String, val epgId: String = "")
 data class SeriesRef(val seriesId: String, val episodes: List<Episode> = emptyList())
 data class Episode(val season: Int, val number: Int, val title: String, val stream: StreamRef)

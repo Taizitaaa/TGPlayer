@@ -92,7 +92,9 @@ class EpisodesActivity : AppCompatActivity() {
                 val pos = h.bindingAdapterPosition
                 if (pos == RecyclerView.NO_POSITION) return@select
                 val old = active; active = pos
-                notifyItemChanged(old); notifyItemChanged(active); onSelect(s)
+                // adiado: notificar durante o layout do RecyclerView derrubaria o app
+                h.itemView.post { notifyItemChanged(old); notifyItemChanged(active) }
+                onSelect(s)
             }
             tv.setOnClickListener { select() }
             tv.setOnFocusChangeListener { _, f -> if (f && active != h.bindingAdapterPosition) select() }

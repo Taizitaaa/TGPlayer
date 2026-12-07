@@ -51,10 +51,20 @@ class CategoryAdapter(
         else h.itemView.isActivated = position == selected
     }
 
+    private var rv: RecyclerView? = null
+    override fun onAttachedToRecyclerView(recyclerView: RecyclerView) { rv = recyclerView }
+    override fun onDetachedFromRecyclerView(recyclerView: RecyclerView) { rv = null }
+
     fun setSelected(i: Int) {
         val old = selected
         selected = i
-        if (old in cats.indices) notifyItemChanged(old, "sel")
-        if (i in cats.indices) notifyItemChanged(i, "sel")
+        // setSelected é chamado quando o foco muda, às vezes no meio de um layout do RecyclerView;
+        // notificar nesse momento derruba o app (IllegalStateException), então adia para depois.
+        val apply = {
+            if (old in cats.indices) notifyItemChanged(old, "sel")
+            if (i in cats.indices) notifyItemChanged(i, "sel")
+        }
+        val r = rv
+        if (r != null && (r.isComputingLayout || r.isLayoutRequested)) r.post { apply() } else apply()
     }
 }

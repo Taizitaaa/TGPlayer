@@ -6,6 +6,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /** Entrega as fileiras de cada aba, venha a lista de Xtream, link M3U ou arquivo M3U. */
 class ContentRepository(private val ctx: Context, private val cfg: SourceConfig) {
@@ -24,6 +26,32 @@ class ContentRepository(private val ctx: Context, private val cfg: SourceConfig)
         XtreamApi(cfg.server, cfg.user, cfg.pass, http, hls = cfg.useHls, cacheDir = ctx.cacheDir)
     }
     private var m3u: List<M3uEntry>? = null
+    private var m3uEpgUrls: List<String> = emptyList()
+    private var xmltv: Map<String, List<Programme>>? = null
+    private val epgLock = Mutex()
+    private val shortEpgCache = HashMap<String, Pair<Long, EpgNow?>>()
+
+    /** Agora/depois de um canal ao vivo. Xtream: consulta curta por canal; M3U: guia XMLTV da lista. */
+    suspend fun nowNext(ref: StreamRef): EpgNow? {
+        if (ref.epgId.isBlank()) return null
+        return try {
+            if (cfg.type == SourceType.XTREAM) {
+                shortEpgCache[ref.epgId]?.takeIf { System.currentTimeMillis() - it.first < 5 * 60_000L }
+                    ?.let { return it.second }
+                val e = EpgNow.from(xtream.shortEpg(ref.epgId))
+                shortEpgCache[ref.epgId] = System.currentTimeMillis() to e
+                e
+            } else {
+                loadM3u()                                   // garante os endereços do guia
+                val map = epgLock.withLock {
+                    xmltv ?: withContext(Dispatchers.IO) {
+                        Xmltv.load(m3uEpgUrls, http, ctx.cacheDir)
+                    }.also { xmltv = it }
+                }
+                map[ref.epgId.lowercase()]?.let { EpgNow.from(it) }
+            }
+        } catch (e: Exception) { null }
+    }
 
     suspend fun rows(tab: Int): List<HomeRow> {
         rowsCache[tab]?.let { return it }
@@ -56,11 +84,11 @@ class ContentRepository(private val ctx: Context, private val cfg: SourceConfig)
         val entries = withContext(Dispatchers.IO) {
             if (cfg.type == SourceType.M3U_FILE) {
                 ctx.contentResolver.openInputStream(Uri.parse(cfg.m3uFileUri))!!
-                    .bufferedReader().use { M3uParser.parse(it.lineSequence()) }
+                    .bufferedReader().use { M3uParser.parse(it.lineSequence(), ::onM3uHeader) }
             } else {
                 http.newCall(Request.Builder().url(cfg.m3uUrl).build()).execute().use { r ->
                     val src = r.body?.source() ?: return@use emptyList()
-                    generateSequence { src.readUtf8Line() }.let { M3uParser.parse(it) }
+                    generateSequence { src.readUtf8Line() }.let { M3uParser.parse(it, ::onM3uHeader) }
                 }
             }
         }
@@ -68,13 +96,15 @@ class ContentRepository(private val ctx: Context, private val cfg: SourceConfig)
         return entries
     }
 
+    private fun onM3uHeader(line: String) { m3uEpgUrls = M3uParser.epgUrls(line) }
+
     private suspend fun m3uRows(tab: Int): List<HomeRow> {
         val kind = when (tab) { 0 -> Kind.LIVE; 1 -> Kind.MOVIE; else -> Kind.SERIES }
         val entries = loadM3u().filter { it.kind == kind }
         return entries.groupBy { it.group }.map { (group, list) ->
             val items = if (kind == Kind.SERIES) seriesItems(list, group) else list.map {
-                HomeItem(id = it.url, title = it.name, subtitle = group, imageUrl = it.logo,
-                    payload = StreamRef(it.url))
+                HomeItem(id = it.url, title = it.name, subtitle = group, imageUrl = if (kind == Kind.LIVE) null else it.logo,   // canais: sem imagem
+                    payload = StreamRef(it.url, it.tvgId.orEmpty()))
             }
             HomeRow(group, "", RowStyle.POSTER, items)
         }.sortedBy { it.title }

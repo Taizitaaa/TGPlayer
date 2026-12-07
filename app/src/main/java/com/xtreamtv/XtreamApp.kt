@@ -10,6 +10,21 @@ import okhttp3.OkHttpClient
 
 /** ImageLoader único do app, ajustado para listas longas de pôsteres/logos. */
 class XtreamApp : Application(), ImageLoaderFactory {
+    override fun onCreate() {
+        super.onCreate()
+        // Se o app fechar sozinho, grava o motivo; a próxima abertura mostra o erro para ser corrigido.
+        val previous = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { t, e ->
+            runCatching {
+                val text = "Thread: ${t.name}\n" + android.util.Log.getStackTraceString(e)
+                java.io.File(filesDir, CRASH_FILE).writeText(text)
+            }
+            previous?.uncaughtException(t, e)
+        }
+    }
+
+    companion object { const val CRASH_FILE = "last_crash.txt" }
+
     override fun newImageLoader(): ImageLoader =
         ImageLoader.Builder(this)
             .okHttpClient { OkHttpClient.Builder().addInterceptor { chain ->
@@ -17,7 +32,7 @@ class XtreamApp : Application(), ImageLoaderFactory {
                 chain.proceed(if (r.header("User-Agent") != null) r else
                     r.newBuilder().header("User-Agent", "Mozilla/5.0").build())
             }.build() }
-            .memoryCache { MemoryCache.Builder(this).maxSizePercent(0.25).build() }
+            .memoryCache { MemoryCache.Builder(this).maxSizePercent(0.15).build() }
             .diskCache {
                 DiskCache.Builder().directory(cacheDir.resolve("img")).maxSizeBytes(150L * 1024 * 1024).build()
             }
