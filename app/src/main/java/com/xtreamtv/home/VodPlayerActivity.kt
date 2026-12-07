@@ -1,6 +1,8 @@
 package com.xtreamtv.home
 
 import android.content.Context
+import android.content.pm.ActivityInfo
+import android.media.audiofx.LoudnessEnhancer
 import android.content.Intent
 import android.os.Bundle
 import android.os.Handler
@@ -41,6 +43,7 @@ import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
+import androidx.media3.exoplayer.ExoPlaybackException
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
@@ -76,9 +79,14 @@ class VodPlayerActivity : AppCompatActivity() {
     private var epgJob: Job? = null
     private var videoLabel = ""
     private enum class MenuKind(val type: Int, val title: String) {
-        SUBS(C.TRACK_TYPE_TEXT, "LEGENDAS"), AUDIO(C.TRACK_TYPE_AUDIO, "ÁUDIO"), VIDEO(C.TRACK_TYPE_VIDEO, "QUALIDADE")
+        SUBS(C.TRACK_TYPE_TEXT, "LEGENDAS"), AUDIO(C.TRACK_TYPE_AUDIO, "ÁUDIO"), VIDEO(C.TRACK_TYPE_VIDEO, "QUALIDADE"),
+        SETTINGS(C.TRACK_TYPE_UNKNOWN, "AJUSTES")
     }
     private var menuKind: MenuKind? = null
+    private lateinit var prefs: PlayerPrefs
+    private var enhancer: LoudnessEnhancer? = null
+    private var forcedStereo = false        // surround falhou neste aparelho: fica em estéreo
+    private var hdrOn = false
     private lateinit var backCb: OnBackPressedCallback
     private var playInfoOpen = false
     private var vodInfo: VodInfo? = null
@@ -122,6 +130,7 @@ class VodPlayerActivity : AppCompatActivity() {
         }
 
         history = WatchHistory(this)
+        prefs = PlayerPrefs(this)
         url = intent.getStringExtra(EXTRA_URL).orEmpty()
         tab = intent.getIntExtra(EXTRA_TAB, 0)
         startMs = if (savedInstanceState?.containsKey("pos") == true) savedInstanceState.getLong("pos")
@@ -150,6 +159,7 @@ class VodPlayerActivity : AppCompatActivity() {
         playerView.findViewById<View>(R.id.btnSubs)?.setOnClickListener { toggleMenu(MenuKind.SUBS) }
         playerView.findViewById<View>(R.id.btnAudio)?.setOnClickListener { toggleMenu(MenuKind.AUDIO) }
         playerView.findViewById<View>(R.id.btnQuality)?.setOnClickListener { toggleMenu(MenuKind.VIDEO) }
+        playerView.findViewById<View>(R.id.btnSettings)?.setOnClickListener { toggleMenu(MenuKind.SETTINGS) }
         backCb = object : OnBackPressedCallback(false) {
             override fun handleOnBackPressed() { if (playInfoOpen) closePlayInfo() else closeMenu() }
         }
@@ -211,11 +221,16 @@ class VodPlayerActivity : AppCompatActivity() {
             .setHandleAudioBecomingNoisy(true)
             .build()
 
-        // áudio e legenda em português quando existirem
+        // áudio e legenda em português quando existirem; surround (5.1) preferido, com estéreo de segurança
         p.trackSelectionParameters = p.trackSelectionParameters.buildUpon()
             .setPreferredAudioLanguage("pt")
             .setPreferredTextLanguage("pt")
+            .setMaxAudioChannelCount(if (prefs.surround && !forcedStereo) Int.MAX_VALUE else 2)
+            .setConstrainAudioChannelCountToDeviceCapabilities(true)   // só escolhe o que a TV/receptor aceita
+            .setMaxVideoSize(Int.MAX_VALUE, Int.MAX_VALUE)             // sem limite: 4K inteiro
+            .setForceHighestSupportedBitrate(false)
             .build()
+        configureFrameRate(p)
 
         player = p
         playerView.player = p
@@ -230,7 +245,12 @@ class VodPlayerActivity : AppCompatActivity() {
             override fun onVideoSizeChanged(size: VideoSize) {
                 videoLabel = describeVideo(p, size)
                 updateResolution()
+                applyDisplay(p)
             }
+
+            override fun onTracksChanged(tracks: androidx.media3.common.Tracks) = applyDisplay(p)
+
+            override fun onAudioSessionIdChanged(audioSessionId: Int) = applyBoost()
 
             override fun onPlayerError(error: PlaybackException) = handleError(p, error)
         })
@@ -238,9 +258,101 @@ class VodPlayerActivity : AppCompatActivity() {
         if (startMs > 0) p.seekTo(startMs)
         p.prepare()
         p.playWhenReady = true
+        applyBoost()
         showInfo()
         handler.removeCallbacks(tick)
         handler.post(tick)
+    }
+
+    // ---------- 4K HDR direto, taxa de quadros, surround e volume 150% ----------
+
+    /** Imagem direta na tela (SurfaceView, sem GL no meio): liga o modo HDR da TV quando o vídeo é HDR/Dolby Vision. */
+    private fun applyDisplay(p: ExoPlayer) {
+        if (tab == 0) return
+        val v = p.videoFormat ?: return
+        val hdr = v.sampleMimeType == MimeTypes.VIDEO_DOLBY_VISION ||
+            v.colorInfo?.colorTransfer.let { it == C.COLOR_TRANSFER_ST2084 || it == C.COLOR_TRANSFER_HLG }
+        if (hdr != hdrOn) {
+            hdrOn = hdr
+            window.colorMode = if (hdr) ActivityInfo.COLOR_MODE_HDR else ActivityInfo.COLOR_MODE_DEFAULT
+        }
+        matchFrameRate(v.frameRate)
+    }
+
+    private fun configureFrameRate(p: ExoPlayer) {
+        p.videoChangeFrameRateStrategy = if (prefs.frameRateMatch)
+            C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_ONLY_IF_SEAMLESS else C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF
+    }
+
+    /** Opcional: pede à TV o modo de tela cuja taxa é a do filme (ex.: 24 fps -> 24/48/72 Hz). */
+    @Suppress("DEPRECATION")
+    private fun matchFrameRate(fps: Float) {
+        val lp = window.attributes
+        var id = 0
+        if (prefs.frameRateMatch && fps > 0f) {
+            val d = windowManager.defaultDisplay
+            val cur = d.mode
+            id = d.supportedModes
+                .filter { it.physicalWidth == cur.physicalWidth && it.physicalHeight == cur.physicalHeight }
+                .mapNotNull { m ->
+                    val ratio = m.refreshRate / fps
+                    val n = Math.round(ratio)
+                    if (n >= 1 && Math.abs(ratio - n) / n < 0.005f) m to n else null
+                }
+                .minByOrNull { it.second }?.first?.modeId ?: 0     // menor múltiplo exato; sem par: não mexe
+        }
+        if (lp.preferredDisplayModeId != id) { lp.preferredDisplayModeId = id; window.attributes = lp }
+    }
+
+    private fun resetDisplay() {
+        hdrOn = false
+        window.colorMode = ActivityInfo.COLOR_MODE_DEFAULT
+        val lp = window.attributes
+        if (lp.preferredDisplayModeId != 0) { lp.preferredDisplayModeId = 0; window.attributes = lp }
+    }
+
+    /** Volume até 150%: ganho de ~3,5 dB (x1,5) por cima do volume do sistema. */
+    private fun applyBoost() {
+        val p = player ?: return
+        enhancer?.release(); enhancer = null
+        val session = p.audioSessionId
+        if (!prefs.boost150 || tab == 0 || session == C.AUDIO_SESSION_ID_UNSET) return
+        enhancer = runCatching {
+            LoudnessEnhancer(session).apply { setTargetGain(BOOST_MB); enabled = true }
+        }.getOrNull()
+    }
+
+    private fun setSurround(on: Boolean) {
+        prefs.surround = on
+        forcedStereo = false
+        changeTracks { setMaxAudioChannelCount(if (on) Int.MAX_VALUE else 2) }
+    }
+
+    /** Falha de áudio (decodificador ou saída): é o gatilho para cair para estéreo. */
+    private fun isAudioFailure(e: PlaybackException): Boolean {
+        if (e.errorCode == PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED ||
+            e.errorCode == PlaybackException.ERROR_CODE_AUDIO_TRACK_WRITE_FAILED) return true
+        val x = e as? ExoPlaybackException ?: return false
+        return x.type == ExoPlaybackException.TYPE_RENDERER && MimeTypes.isAudio(x.rendererFormat?.sampleMimeType)
+    }
+
+    private fun settingsEntries(p: ExoPlayer): List<Entry> {
+        val out = ArrayList<Entry>()
+        val now = badges(p)
+        if (now.isNotEmpty()) out += Entry("Agora: " + now.joinToString(" · "), false, 0) {}
+        out += Entry("Taxa de quadros automática", prefs.frameRateMatch, 0) {
+            prefs.frameRateMatch = !prefs.frameRateMatch
+            configureFrameRate(p)
+            matchFrameRate(p.videoFormat?.frameRate ?: -1f)
+        }
+        out += Entry("Som surround (estéreo de segurança)", prefs.surround && !forcedStereo, 0) {
+            setSurround(!(prefs.surround && !forcedStereo))
+        }
+        out += Entry("Volume até 150%", prefs.boost150, 0) {
+            prefs.boost150 = !prefs.boost150
+            applyBoost()
+        }
+        return out
     }
 
     // ---------- menu de legendas / áudio / qualidade ----------
@@ -278,6 +390,7 @@ class VodPlayerActivity : AppCompatActivity() {
         val disabled = params.disabledTrackTypes.contains(type)
         val noOverride = params.overrides.keys.none { it.type == type }
 
+        if (kind == MenuKind.SETTINGS) entries += settingsEntries(p) else {
         entries += Entry("Auto", noOverride && !disabled, Int.MAX_VALUE) {
             changeTracks { clearOverridesOfType(type); setTrackTypeDisabled(type, false) }
         }
@@ -307,6 +420,7 @@ class VodPlayerActivity : AppCompatActivity() {
                 }
             }
         }
+        }
         // qualidade: maiores primeiro, depois Auto no topo
         val sorted = if (kind == MenuKind.VIDEO)
             entries.sortedWith(compareByDescending<Entry> { it.sortKey })
@@ -321,7 +435,7 @@ class VodPlayerActivity : AppCompatActivity() {
             list.addView(row)
             if (e.checked && focusRow == null) focusRow = row
         }
-        if (sorted.size <= 1 && kind != MenuKind.SUBS) list.addView(TextView(this).apply {
+        if (sorted.size <= 1 && kind != MenuKind.SUBS && kind != MenuKind.SETTINGS) list.addView(TextView(this).apply {
             text = "Sem outras opções neste conteúdo"
             setTextColor(0x99FFFFFF.toInt()); textSize = 12f
             setPadding(dp(14), dp(6), dp(14), dp(6))
@@ -580,6 +694,16 @@ class VodPlayerActivity : AppCompatActivity() {
     }
 
     private fun handleError(p: ExoPlayer, e: PlaybackException) {
+        // rede de segurança: o surround falhou (decodificador ou saída de áudio) -> segue em estéreo, na mesma posição
+        if (tab != 0 && !forcedStereo && isAudioFailure(e)) {
+            forcedStereo = true
+            changeTracks { setMaxAudioChannelCount(2) }
+            showMessage("Surround indisponível neste aparelho. Usando estéreo…")
+            val pos = p.currentPosition
+            p.seekTo(pos)
+            p.prepare()
+            return
+        }
         // ficou para trás da janela do ao vivo: volta para o ponto atual da transmissão
         if (e.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) {
             p.seekToDefaultPosition()
@@ -640,6 +764,8 @@ class VodPlayerActivity : AppCompatActivity() {
         saveProgress()
         livePlayback?.release()
         livePlayback = null
+        enhancer?.release(); enhancer = null
+        resetDisplay()
         playerView.player = null
         player?.release()
         player = null
@@ -708,6 +834,7 @@ class VodPlayerActivity : AppCompatActivity() {
 
     companion object {
         private const val MAX_RETRIES = 3
+        private const val BOOST_MB = 352        // +3,52 dB = x1,5 (150%)
         const val EXTRA_URL = "url"
         const val EXTRA_TITLE = "title"
         const val EXTRA_SUB = "sub"

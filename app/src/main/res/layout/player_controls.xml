@@ -44,6 +44,8 @@
                 android:contentDescription="Áudio" android:src="@drawable/ic_audio" />
             <ImageButton android:id="@+id/btnQuality" style="@style/PbCtlBtn"
                 android:contentDescription="Qualidade" android:src="@drawable/ic_quality" />
+            <ImageButton android:id="@+id/btnSettings" style="@style/PbCtlBtn"
+                android:contentDescription="Ajustes de imagem e som" android:src="@drawable/ic_settings" />
         </LinearLayout>
 
         <androidx.media3.ui.DefaultTimeBar

@@ -1,0 +1,23 @@
+package com.xtreamtv.home
+
+import android.content.Context
+
+/** Ajustes do player (filmes e séries), guardados no aparelho. */
+class PlayerPrefs(ctx: Context) {
+    private val sp = ctx.getSharedPreferences("player_prefs", Context.MODE_PRIVATE)
+
+    /** Ajusta a tela à taxa de quadros do vídeo (24/25/30/50/60). Opcional: a tela pode piscar ao trocar. */
+    var frameRateMatch: Boolean
+        get() = sp.getBoolean("fps_match", false)
+        set(v) = sp.edit().putBoolean("fps_match", v).apply()
+
+    /** Prefere o som surround (5.1); se o aparelho não conseguir, cai para estéreo sozinho. */
+    var surround: Boolean
+        get() = sp.getBoolean("surround", true)
+        set(v) = sp.edit().putBoolean("surround", v).apply()
+
+    /** Volume até 150% (ganho extra de ~3,5 dB). */
+    var boost150: Boolean
+        get() = sp.getBoolean("boost150", false)
+        set(v) = sp.edit().putBoolean("boost150", v).apply()
+}

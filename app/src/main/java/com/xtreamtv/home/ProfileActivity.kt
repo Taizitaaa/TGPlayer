@@ -209,20 +209,22 @@ class ProfileActivity : AppCompatActivity() {
             }
         })
 
-        val b = AlertDialog.Builder(this)
-            .setView(view)
-            .setPositiveButton("Salvar", null)
-            .setNegativeButton("Cancelar", null)
-        if (existing != null) b.setNeutralButton("Excluir") { _, _ -> confirmDelete(existing) }
-        val dialog = b.create()
-        dialog.setOnShowListener {
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                val n = name.text.toString().trim()
-                if (n.isEmpty()) { name.error = "Digite um nome"; return@setOnClickListener }
-                if (existing == null) store.add(n, color, chosen) else store.update(existing.id, n, color, chosen)
-                dialog.dismiss()
-                refresh()
+        // painel minimalista: sem a barra de botões padrão, os botões ficam no próprio layout
+        val dialog = AlertDialog.Builder(this).setView(view).create()
+        dialog.window?.setBackgroundDrawableResource(R.drawable.bg_dialog)
+        view.findViewById<View>(R.id.edCancel).setOnClickListener { dialog.dismiss() }
+        view.findViewById<View>(R.id.edDelete).apply {
+            if (existing != null) {
+                visibility = View.VISIBLE
+                setOnClickListener { dialog.dismiss(); confirmDelete(existing) }
             }
+        }
+        view.findViewById<View>(R.id.edSave).setOnClickListener {
+            val n = name.text.toString().trim()
+            if (n.isEmpty()) { name.error = "Digite um nome"; return@setOnClickListener }
+            if (existing == null) store.add(n, color, chosen) else store.update(existing.id, n, color, chosen)
+            dialog.dismiss()
+            refresh()
         }
         dialog.show()
     }

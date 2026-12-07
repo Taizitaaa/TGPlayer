@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Minimalista: painel liso, sem borda nem sombra pesada (igual aos painéis da Home) -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android">
+    <solid android:color="@color/pb_panel" />
+    <corners android:radius="22dp" />
+</shape>

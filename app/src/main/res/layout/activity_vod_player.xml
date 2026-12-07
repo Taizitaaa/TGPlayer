@@ -11,6 +11,7 @@
         android:layout_height="match_parent"
         android:focusable="true"
         app:resize_mode="fit"
+        app:surface_type="surface_view"
         app:controller_layout_id="@layout/player_controls"
         app:show_buffering="when_playing"
         app:show_timeout="4000"

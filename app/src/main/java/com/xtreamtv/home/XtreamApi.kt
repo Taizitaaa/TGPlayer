@@ -1,6 +1,10 @@
 package com.xtreamtv.home
 
+import android.util.JsonReader
+import android.util.JsonToken
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
@@ -9,6 +13,8 @@ import java.io.IOException
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
+import okio.buffer
+import okio.sink
 
 /**
  * Cliente mínimo do player_api.php (Xtream Codes) para Ao Vivo, Filmes e Séries.
@@ -89,21 +95,108 @@ class XtreamApi(
         return java.io.File(dir, "xtream_$key.json")
     }
 
-    private suspend fun getArray(u: String): JSONArray {
+    /**
+     * Arquivo local com o JSON de uma lista. Com [staleOk] usa o cache mesmo vencido (sem rede):
+     * a tela abre na hora e a atualização acontece em segundo plano. A lista é gravada direto em disco
+     * (sem montar um String gigante na memória) e só depois lida em fluxo.
+     */
+    private suspend fun listFile(u: String, staleOk: Boolean): java.io.File? = withContext(Dispatchers.IO) {
         val cf = cacheFile(u)
-        val cached = withContext(Dispatchers.IO) {
-            cf?.takeIf { it.isFile && System.currentTimeMillis() - it.lastModified() < CACHE_TTL_MS }
-                ?.let { runCatching { it.readText() }.getOrNull() }
+            ?: java.io.File(System.getProperty("java.io.tmpdir") ?: ".", "xtream_tmp_${u.hashCode()}.json")
+        val has = cf.isFile && cf.length() > 1
+        if (has && (staleOk || System.currentTimeMillis() - cf.lastModified() < CACHE_TTL_MS)) return@withContext cf
+        try {
+            download(u, cf) ?: if (has) cf else null
+        } catch (e: IOException) {
+            if (has) cf else throw e              // sem rede: melhor uma lista velha do que nenhuma
         }
-        if (cached != null && cached.trimStart().startsWith("[")) {
-            runCatching { return JSONArray(cached) }     // cache corrompido: cai para a rede
+    }
+
+    /** Baixa [u] para [dest] (via arquivo .part). Devolve null se a resposta não for uma lista JSON. */
+    private fun download(u: String, dest: java.io.File): java.io.File? {
+        val part = java.io.File(dest.path + ".part")
+        for (ua in (listOfNotNull(workingUa) + UA_FALLBACKS).distinct()) {
+            val req = Request.Builder().url(u).apply { if (ua.isNotEmpty()) header("User-Agent", ua) }.build()
+            val result = http.newCall(req).execute().use { r ->
+                val src = r.body?.source() ?: return@use 0
+                val peek = src.peek()
+                var first = -1
+                while (!peek.exhausted()) {
+                    val b = peek.readByte().toInt()
+                    if (b != 32 && b != 10 && b != 13 && b != 9) { first = b; break }
+                }
+                when (first) {
+                    '['.code -> { part.sink().buffer().use { it.writeAll(src) }; 1 }
+                    '<'.code -> 2                  // página HTML: tenta outro User-Agent
+                    else -> 0                      // {} ou texto: lista vazia
+                }
+            }
+            when (result) {
+                1 -> {
+                    workingUa = ua
+                    if (!part.renameTo(dest)) { dest.delete(); part.renameTo(dest) }
+                    return dest
+                }
+                0 -> return null
+            }
         }
-        val body = fetch(u)
-        if (cf != null && body.trimStart().startsWith("[")) {
-            withContext(Dispatchers.IO) { runCatching { cf.writeText(body) } }
+        return null
+    }
+
+    private fun JsonReader.scalar(): String = when (peek()) {
+        JsonToken.STRING, JsonToken.NUMBER -> nextString()
+        JsonToken.BOOLEAN -> nextBoolean().toString()
+        JsonToken.NULL -> { nextNull(); "" }
+        else -> { skipValue(); "" }
+    }.takeIf { it != "null" }.orEmpty()
+
+    /** Percorre um array de objetos lendo só os campos de [keys] (o resto é ignorado sem alocar). */
+    private inline fun JsonReader.forEachObject(keys: Array<String>, each: (Array<String>) -> Unit) {
+        val v = Array(keys.size) { "" }
+        beginArray()
+        while (hasNext()) {
+            if (peek() != JsonToken.BEGIN_OBJECT) { skipValue(); continue }
+            v.fill("")
+            beginObject()
+            while (hasNext()) {
+                val i = keys.indexOf(nextName())
+                if (i >= 0) v[i] = scalar() else skipValue()
+            }
+            endObject()
+            each(v)
         }
-        // alguns painéis devolvem {} ou texto quando a lista está vazia
-        return if (body.trimStart().startsWith("[")) JSONArray(body) else JSONArray()
+        endArray()
+    }
+
+    private fun <T> parseFile(f: java.io.File, parse: (JsonReader) -> T): T =
+        JsonReader(f.inputStream().buffered(64 * 1024).reader(Charsets.UTF_8)).use(parse)
+
+    private suspend fun <T> withList(u: String, staleOk: Boolean, empty: T, parse: (JsonReader) -> T): T {
+        val f = listFile(u, staleOk) ?: return empty
+        return try {
+            parseFile(f, parse)
+        } catch (e: Exception) {
+            f.delete()                              // cache corrompido: baixa de novo
+            val again = listFile(u, false) ?: return empty
+            parseFile(again, parse)
+        }
+    }
+
+    /** Linhas cruas (só os campos pedidos) de uma lista. */
+    private suspend fun rawList(u: String, staleOk: Boolean, keys: Array<String>): List<Array<String>> =
+        withList(u, staleOk, emptyList()) { r ->
+            val out = ArrayList<Array<String>>()
+            r.forEachObject(keys) { out += it.copyOf() }
+            out
+        }
+
+    private suspend fun categoryNames(u: String, staleOk: Boolean): Map<String, String> =
+        rawList(u, staleOk, arrayOf("category_id", "category_name")).associate { it[0] to it[1] }
+
+    /** true se a lista principal desta ação já tem cache em disco dentro da validade. */
+    fun isFresh(action: String): Boolean {
+        val f = cacheFile(url(action)) ?: return false
+        return f.isFile && System.currentTimeMillis() - f.lastModified() < CACHE_TTL_MS
     }
 
     private suspend fun getObject(u: String, strict: Boolean = false): JSONObject {
@@ -130,9 +223,6 @@ class XtreamApi(
     private fun JSONArray.objects(): List<JSONObject> = (0 until length()).mapNotNull { optJSONObject(it) }
     private fun JSONObject.str(k: String) = optString(k, "").takeIf { it != "null" }.orEmpty()
 
-    private fun categoryNames(arr: JSONArray) =
-        arr.objects().associate { it.str("category_id") to it.str("category_name") }
-
     /** Testa servidor, usuário e senha. Se o endereço só responder com http↔https trocado, passa a usá-lo. */
     suspend fun authenticate(): Boolean {
         val first = base
@@ -151,62 +241,71 @@ class XtreamApi(
     }
 
     // ---------- Ao Vivo ----------
-    suspend fun liveRows(): List<HomeRow> {
-        val cats = categoryNames(getArray(url("get_live_categories")))
-        val items = getArray(url("get_live_streams")).objects().map {
+    suspend fun liveRows(staleOk: Boolean = false): List<HomeRow> = coroutineScope {
+        // categorias e canais em paralelo
+        val catsD = async { categoryNames(url("get_live_categories"), staleOk) }
+        val rawD = async { rawList(url("get_live_streams"), staleOk, arrayOf("stream_id", "name", "category_id")) }
+        val cats = catsD.await()
+        val ext = if (hls) "m3u8" else "ts"
+        val items = rawD.await().map { v ->
             HomeItem(
-                id = it.str("stream_id"),
-                title = it.str("name"),
-                subtitle = cats[it.str("category_id")].orEmpty(),
+                id = v[0],
+                title = v[1],
+                subtitle = cats[v[2]].orEmpty(),
                 imageUrl = null,                      // canais ao vivo: sem imagem (só filmes e séries)
-                payload = StreamRef(
-                    "$base/live/$user/$pass/${it.str("stream_id")}.${if (hls) "m3u8" else "ts"}",
-                    epgId = it.str("stream_id")
-                )
-            ) to it.str("category_id")
+                payload = StreamRef("$base/live/$user/$pass/${v[0]}.$ext", epgId = v[0])
+            ) to v[2]
         }
-        return group(items, cats, RowStyle.POSTER)
+        group(items, cats, RowStyle.POSTER)
     }
 
     // ---------- Filmes ----------
-    suspend fun movieRows(): List<HomeRow> {
-        val cats = categoryNames(getArray(url("get_vod_categories")))
-        val raw = getArray(url("get_vod_streams")).objects()
-        val items = raw.map {
-            val ext = it.str("container_extension").ifBlank { "mp4" }
-            HomeItem(
-                id = it.str("stream_id"),
-                title = it.str("name"),
-                subtitle = cats[it.str("category_id")].orEmpty(),
-                imageUrl = it.str("stream_icon").ifBlank { null },
-                description = it.str("rating").takeIf { r -> r.isNotBlank() && r != "0" }?.let { r -> "Nota $r" }.orEmpty(),
-                payload = StreamRef("$base/movie/$user/$pass/${it.str("stream_id")}.$ext")
-            ) to it.str("category_id")
+    suspend fun movieRows(staleOk: Boolean = false): List<HomeRow> = coroutineScope {
+        val catsD = async { categoryNames(url("get_vod_categories"), staleOk) }
+        val rawD = async {
+            rawList(url("get_vod_streams"), staleOk,
+                arrayOf("stream_id", "name", "category_id", "stream_icon", "rating", "container_extension", "added"))
         }
-        val byId = items.associate { it.first.id to it.first }
-        val recent = raw.sortedByDescending { it.optLong("added", 0) }.take(30).mapNotNull { o -> byId[o.str("stream_id")] }
-        return listOf(HomeRow("Adicionados", "recentemente", RowStyle.POSTER, recent)) +
+        val cats = catsD.await()
+        val raw = rawD.await()
+        val items = raw.map { v ->
+            val ext = v[5].ifBlank { "mp4" }
+            HomeItem(
+                id = v[0],
+                title = v[1],
+                subtitle = cats[v[2]].orEmpty(),
+                imageUrl = v[3].ifBlank { null },
+                description = v[4].takeIf { it.isNotBlank() && it != "0" }?.let { "Nota $it" }.orEmpty(),
+                payload = StreamRef("$base/movie/$user/$pass/${v[0]}.$ext")
+            ) to v[2]
+        }
+        val recent = raw.indices.sortedByDescending { raw[it][6].toLongOrNull() ?: 0L }.take(30).map { items[it].first }
+        listOf(HomeRow("Adicionados", "recentemente", RowStyle.POSTER, recent)) +
             group(items, cats, RowStyle.POSTER)
     }
 
     // ---------- Séries ----------
-    suspend fun seriesRows(): List<HomeRow> {
-        val cats = categoryNames(getArray(url("get_series_categories")))
-        val raw = getArray(url("get_series")).objects()
-        val items = raw.map {
-            HomeItem(
-                id = it.str("series_id"),
-                title = it.str("name"),
-                subtitle = it.str("genre").ifBlank { cats[it.str("category_id")].orEmpty() },
-                imageUrl = it.str("cover").ifBlank { null },
-                description = it.str("plot"),
-                isSeries = true,
-                payload = SeriesRef(it.str("series_id"))
-            ) to it.str("category_id")
+    suspend fun seriesRows(staleOk: Boolean = false): List<HomeRow> = coroutineScope {
+        val catsD = async { categoryNames(url("get_series_categories"), staleOk) }
+        val rawD = async {
+            rawList(url("get_series"), staleOk,
+                arrayOf("series_id", "name", "category_id", "genre", "cover", "plot", "last_modified"))
         }
-        val byId = items.associate { it.first.id to it.first }
-        val recent = raw.sortedByDescending { it.optLong("last_modified", 0) }.take(30).mapNotNull { o -> byId[o.str("series_id")] }
-        return listOf(HomeRow("Séries", "adicionadas", RowStyle.POSTER, recent)) +
+        val cats = catsD.await()
+        val raw = rawD.await()
+        val items = raw.map { v ->
+            HomeItem(
+                id = v[0],
+                title = v[1],
+                subtitle = v[3].ifBlank { cats[v[2]].orEmpty() },
+                imageUrl = v[4].ifBlank { null },
+                description = v[5],
+                isSeries = true,
+                payload = SeriesRef(v[0])
+            ) to v[2]
+        }
+        val recent = raw.indices.sortedByDescending { raw[it][6].toLongOrNull() ?: 0L }.take(30).map { items[it].first }
+        listOf(HomeRow("Séries", "adicionadas", RowStyle.POSTER, recent)) +
             group(items, cats, RowStyle.POSTER)
     }
 

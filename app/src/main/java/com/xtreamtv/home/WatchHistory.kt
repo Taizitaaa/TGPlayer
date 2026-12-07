@@ -58,13 +58,13 @@ class WatchHistory(ctx: Context) {
                 id = it.getString("id"), title = it.getString("title"),
                 subtitle = it.getString("sub"), imageUrl = it.getString("img").ifBlank { null },
                 progress = it.getInt("pct"), isSeries = it.getBoolean("series"),
-                payload = ResumeRef(StreamRef(it.getString("url")), it.getLong("pos"))
+                payload = ResumeRef(StreamRef(it.getString("url")), it.getLong("pos"), tab)
             )
         }
         return if (items.isEmpty()) null else HomeRow("Continuar", "assistindo", RowStyle.CARD, items)
     }
 }
 
-data class ResumeRef(val stream: StreamRef, val positionMs: Long)
+data class ResumeRef(val stream: StreamRef, val positionMs: Long, val tab: Int = -1)
 
 data class LastPlay(val tab: Int, val item: HomeItem, val url: String, val positionMs: Long)

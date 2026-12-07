@@ -2,7 +2,13 @@ package com.xtreamtv.home
 
 import android.content.Context
 import android.net.Uri
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -13,10 +19,13 @@ import kotlinx.coroutines.sync.withLock
 class ContentRepository(private val ctx: Context, private val cfg: SourceConfig) {
 
     // catálogo por aba, em memória: voltar do player ou trocar de aba não refaz rede nem parsing
-    private val rowsCache = HashMap<Int, List<HomeRow>>()
+    private val rowsCache = java.util.concurrent.ConcurrentHashMap<Int, List<HomeRow>>()
     fun isCached(tab: Int) = rowsCache.containsKey(tab)
 
-    private val http = OkHttpClient.Builder().addInterceptor { chain ->
+    private val http = OkHttpClient.Builder()
+        // painéis IPTV demoram para montar listas grandes: 10s de leitura (padrão) estoura à toa
+        .connectTimeout(15, TimeUnit.SECONDS).readTimeout(90, TimeUnit.SECONDS)
+        .addInterceptor { chain ->
         val ua = cfg.userAgent.ifBlank { "Mozilla/5.0" }
         val req = chain.request()
         chain.proceed(if (req.header("User-Agent") != null) req else req.newBuilder().header("User-Agent", ua).build())
@@ -25,7 +34,8 @@ class ContentRepository(private val ctx: Context, private val cfg: SourceConfig)
     private val xtream by lazy {
         XtreamApi(cfg.server, cfg.user, cfg.pass, http, hls = cfg.useHls, cacheDir = ctx.cacheDir)
     }
-    private var m3u: List<M3uEntry>? = null
+    @Volatile private var m3u: List<M3uEntry>? = null
+    private val m3uLock = Mutex()
     private var m3uEpgUrls: List<String> = emptyList()
     private var xmltv: Map<String, List<Programme>>? = null
     private val epgLock = Mutex()
@@ -78,16 +88,52 @@ class ContentRepository(private val ctx: Context, private val cfg: SourceConfig)
         return try { xtream.seriesInfo(ref.seriesId) } catch (e: Exception) { null }
     }
 
+    // carregamentos em andamento: quem pede a mesma aba (clique ou pré-carga) espera o mesmo trabalho
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val pending = HashMap<Int, Deferred<List<HomeRow>>>()
+    private val refreshLock = Mutex()
+
+    private suspend fun build(tab: Int, staleOk: Boolean): List<HomeRow> =
+        if (cfg.type == SourceType.XTREAM) when (tab) {
+            0 -> xtream.liveRows(staleOk); 1 -> xtream.movieRows(staleOk); else -> xtream.seriesRows(staleOk)
+        } else m3uRows(tab)
+
     suspend fun rows(tab: Int): List<HomeRow> {
         rowsCache[tab]?.let { return it }
-        // JSON, agrupamento e ordenação são pesados: nunca na thread principal
-        val result = withContext(Dispatchers.Default) {
-            if (cfg.type == SourceType.XTREAM) when (tab) {
-                0 -> xtream.liveRows(); 1 -> xtream.movieRows(); else -> xtream.seriesRows()
-            } else m3uRows(tab)
+        val job = synchronized(pending) {
+            pending.getOrPut(tab) {
+                scope.async {
+                    try {
+                        // usa o cache em disco (mesmo vencido) para abrir na hora; atualiza depois
+                        val r = build(tab, staleOk = true)
+                        if (r.isNotEmpty()) rowsCache[tab] = r
+                        refreshInBackground(tab)
+                        r
+                    } finally {
+                        synchronized(pending) { pending.remove(tab) }
+                    }
+                }
+            }
         }
-        rowsCache[tab] = result
-        return result
+        return job.await()          // se a tela sair, o carregamento continua e deixa tudo pronto
+    }
+
+    /** Cache vencido: baixa a lista nova em segundo plano; a próxima visita à aba já a usa. */
+    private fun refreshInBackground(tab: Int) {
+        if (cfg.type != SourceType.XTREAM) return
+        val action = when (tab) { 0 -> "get_live_streams"; 1 -> "get_vod_streams"; else -> "get_series" }
+        if (xtream.isFresh(action)) return
+        scope.launch {
+            refreshLock.withLock {
+                runCatching { build(tab, staleOk = false) }.getOrNull()
+                    ?.takeIf { it.isNotEmpty() }?.let { rowsCache[tab] = it }
+            }
+        }
+    }
+
+    /** Carrega as outras abas enquanto a pessoa navega, para a troca de aba ser instantânea. */
+    fun prefetch(vararg tabs: Int) {
+        scope.launch { for (t in tabs) runCatching { rows(t) } }
     }
 
     suspend fun episodes(ref: SeriesRef): List<Episode> = when {
@@ -105,6 +151,10 @@ class ContentRepository(private val ctx: Context, private val cfg: SourceConfig)
     // ---------- M3U ----------
     private suspend fun loadM3u(): List<M3uEntry> {
         m3u?.let { return it }
+        return m3uLock.withLock { m3u ?: readM3u().also { m3u = it } }   // uma leitura só, mesmo com pré-carga
+    }
+
+    private suspend fun readM3u(): List<M3uEntry> {
         // lê e interpreta linha a linha (sem carregar a lista inteira como um String gigante)
         val entries = withContext(Dispatchers.IO) {
             if (cfg.type == SourceType.M3U_FILE) {
@@ -117,7 +167,6 @@ class ContentRepository(private val ctx: Context, private val cfg: SourceConfig)
                 }
             }
         }
-        m3u = entries
         return entries
     }
 

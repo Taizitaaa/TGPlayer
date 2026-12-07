@@ -5,6 +5,41 @@
         <item name="android:navigationBarColor">@color/pb_bg</item>
         <item name="colorAccent">@color/pb_accent</item>
         <item name="android:textColorPrimary">@color/pb_ink</item>
+        <item name="alertDialogTheme">@style/Theme.XtreamTV.Dialog</item>
+        <item name="android:windowAnimationStyle">@style/PbWindowAnim</item>
+    </style>
+    <!-- Transições entre telas: fade + leve zoom, sem o deslize brusco padrão -->
+    <style name="PbWindowAnim" parent="@android:style/Animation.Activity">
+        <item name="android:activityOpenEnterAnimation">@anim/screen_enter</item>
+        <item name="android:activityOpenExitAnimation">@anim/screen_exit</item>
+        <item name="android:activityCloseEnterAnimation">@anim/screen_back_enter</item>
+        <item name="android:activityCloseExitAnimation">@anim/screen_back_exit</item>
+    </style>
+    <style name="PbDialogAnim" parent="@android:style/Animation.Dialog">
+        <item name="android:windowEnterAnimation">@anim/dialog_in</item>
+        <item name="android:windowExitAnimation">@anim/dialog_out</item>
+    </style>
+    <!-- Diálogos: painel liso e escuro, botões em pílula sem borda -->
+    <style name="Theme.XtreamTV.Dialog" parent="Theme.AppCompat.Dialog.Alert">
+        <item name="android:windowBackground">@drawable/bg_dialog</item>
+        <item name="android:windowAnimationStyle">@style/PbDialogAnim</item>
+        <item name="android:textColorPrimary">@color/pb_ink</item>
+        <item name="android:textColorSecondary">@color/pb_muted</item>
+        <item name="colorAccent">@color/pb_accent</item>
+        <item name="buttonBarButtonStyle">@style/PbDialogButton</item>
+        <item name="buttonBarPositiveButtonStyle">@style/PbDialogButton</item>
+        <item name="buttonBarNegativeButtonStyle">@style/PbDialogButton</item>
+        <item name="buttonBarNeutralButtonStyle">@style/PbDialogButton</item>
+    </style>
+    <style name="PbDialogButton" parent="Widget.AppCompat.Button.ButtonBar.AlertDialog">
+        <item name="android:background">@drawable/bg_chip</item>
+        <item name="android:textColor">@color/pb_ink</item>
+        <item name="android:textSize">13sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:minWidth">0dp</item>
+        <item name="android:paddingStart">20dp</item>
+        <item name="android:paddingEnd">20dp</item>
+        <item name="android:layout_marginStart">8dp</item>
     </style>
     <!-- Painel flutuante: a Home e a barra de ícones continuam visíveis por trás -->
     <style name="Theme.XtreamTV.Panel" parent="Theme.XtreamTV">

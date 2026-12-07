@@ -27,7 +27,10 @@ class XtreamApp : Application(), ImageLoaderFactory {
 
     override fun newImageLoader(): ImageLoader =
         ImageLoader.Builder(this)
-            .okHttpClient { OkHttpClient.Builder().addInterceptor { chain ->
+            .okHttpClient { OkHttpClient.Builder()
+                // o padrão (5 por host) deixa os pôsteres na fila: quase todos vêm do mesmo servidor de imagens
+                .dispatcher(okhttp3.Dispatcher().apply { maxRequests = 64; maxRequestsPerHost = 16 })
+                .addInterceptor { chain ->
                 val r = chain.request()
                 chain.proceed(if (r.header("User-Agent") != null) r else
                     r.newBuilder().header("User-Agent", "Mozilla/5.0").build())

@@ -7,9 +7,13 @@ import android.os.Handler
 import android.os.Looper
 import android.view.KeyEvent
 import android.view.View
+import android.widget.FrameLayout
 import android.widget.ImageView
+import android.graphics.Outline
+import android.view.ViewOutlineProvider
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.GridLayoutManager
@@ -18,6 +22,8 @@ import androidx.recyclerview.widget.RecyclerView
 import androidx.recyclerview.widget.SimpleItemAnimator
 import coil.load
 import com.xtreamtv.R
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -41,7 +47,7 @@ class HomeActivity : AppCompatActivity() {
     private var repo: ContentRepository? = null
     private var loadedCfg: SourceConfig? = null
     private var loadedProfile: String? = null
-    private var currentTab = -1   // 0 Ao Vivo, 1 Filmes, 2 Séries
+    private var currentTab = -1   // 0 Ao Vivo, 1 Filmes, 2 Séries, 3 Início (destaque + fileiras)
     private lateinit var live: LivePanel
     private lateinit var rowsAdapter: RowsAdapter
     private lateinit var gridAdapter: PosterAdapter
@@ -111,16 +117,13 @@ class HomeActivity : AppCompatActivity() {
             if (isInside(now, catList)) showCats() else hideCats()
         }
 
-        tabs = listOf(R.id.tabLive, R.id.tabMovies, R.id.tabSeries).map { findViewById<View>(it) }
+        tabs = listOf(R.id.tabLive, R.id.tabMovies, R.id.tabSeries, R.id.btnHome).map { findViewById<View>(it) }
         tabs.forEachIndexed { i, t ->
             t.setOnClickListener { selectTab(i) }
             t.setOnFocusChangeListener { _, focused -> if (focused) selectTab(i) }
         }
 
-        // Início: volta para Canais, categoria "Todos"
-        findViewById<View>(R.id.btnHome).setOnClickListener {
-            if (currentTab != 0) selectTab(0) else selectCategory(0)
-        }
+        setupHero()
 
         findViewById<TextView>(R.id.txtDate).text =
             SimpleDateFormat("EEEE, d 'de' MMMM", Locale("pt", "BR")).format(Date())
@@ -142,6 +145,194 @@ class HomeActivity : AppCompatActivity() {
             Updater.check(this, manual = true); true
         }
         Updater.check(this)             // ao abrir o app: avisa se houver versão nova
+
+        // Voltar sobe um nível por vez: categorias -> conteúdo -> abas -> Canais -> sair
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                val f = currentFocus
+                when {
+                    f != null && isInside(f, catList) ->
+                        if (currentTab == 0) live.focusList()
+                        else (if (gridList.visibility == View.VISIBLE) gridList else rowsList).requestFocus()
+                    f != null && (inContent(f) || isInside(f, heroBox)) -> tabs.getOrNull(currentTab)?.requestFocus()
+                    currentTab != HOME -> tabs[HOME].requestFocus()   // o foco na aba abre o Início
+                    else -> { isEnabled = false; onBackPressedDispatcher.onBackPressed() }
+                }
+            }
+        })
+    }
+
+    /** Aparece suavemente (troca de aba/categoria sem "piscar"). */
+    private fun fadeIn(v: View) {
+        v.animate().cancel()
+        v.alpha = 0f
+        v.animate().alpha(1f).setDuration(180).start()
+    }
+
+    // ---------- Início: destaque principal ----------
+    private val heroBox by lazy { findViewById<View>(R.id.heroBox) }
+    private var heroItems: List<HomeItem> = emptyList()
+    private var heroIndex = 0
+    private val heroInfos = HashMap<String, VodInfo?>()
+    private val heroTick = object : Runnable {
+        override fun run() {
+            if (currentTab == HOME && heroItems.size > 1) showHero((heroIndex + 1) % heroItems.size)
+            uiHandler.postDelayed(this, HERO_MS)
+        }
+    }
+
+    private fun setupHero() {
+        val r = 22 * resources.displayMetrics.density
+        heroBox.outlineProvider = object : ViewOutlineProvider() {
+            override fun getOutline(v: View, o: Outline) { o.setRoundRect(0, 0, v.width, v.height, r) }
+        }
+        heroBox.clipToOutline = true
+        findViewById<View>(R.id.heroPlay).setOnClickListener {
+            val item = heroItems.getOrNull(heroIndex) ?: return@setOnClickListener
+            val ref = item.payload as? StreamRef
+            if (ref != null) {                               // filme: toca direto
+                PlaybackQueue.set(emptyList(), -1, repo)
+                play(item, ref.url, 0L, 1)
+            } else onItemClicked(item)                       // série: vai para os episódios
+        }
+        findViewById<View>(R.id.heroInfo).setOnClickListener {
+            heroItems.getOrNull(heroIndex)?.let(::onItemClicked)
+        }
+    }
+
+    private fun startHeroTicker() {
+        uiHandler.removeCallbacks(heroTick)
+        if (heroItems.size > 1) uiHandler.postDelayed(heroTick, HERO_MS)
+    }
+
+    private fun stopHeroTicker() = uiHandler.removeCallbacks(heroTick)
+
+    private fun heroKey(it: HomeItem) = (if (it.isSeries) "s" else "m") + it.id
+
+    private fun setHero(items: List<HomeItem>) {
+        heroItems = items
+        heroIndex = -1
+        val dots = findViewById<android.widget.LinearLayout>(R.id.heroDots)
+        dots.removeAllViews()
+        val d = resources.displayMetrics.density
+        items.forEach { _ ->
+            dots.addView(View(this).apply {
+                setBackgroundResource(R.drawable.bg_dot)
+                layoutParams = android.widget.LinearLayout.LayoutParams((6 * d).toInt(), (6 * d).toInt()).apply { marginStart = (5 * d).toInt() }
+            })
+        }
+        if (items.isEmpty()) { heroBox.visibility = View.GONE; return }
+        heroBox.visibility = View.VISIBLE
+        showHero(0)
+        startHeroTicker()
+    }
+
+    private fun showHero(i: Int) {
+        val item = heroItems.getOrNull(i) ?: return
+        heroIndex = i
+        val key = heroKey(item)
+        findViewById<TextView>(R.id.heroTag).text = if (item.isSeries) "SÉRIE" else "FILME"
+        findViewById<TextView>(R.id.heroTitle).text = item.title
+        findViewById<TextView>(R.id.heroPlay).text = if (item.isSeries) "\u25B6  Ver episódios" else "\u25B6  Assistir"
+        bindHero(item, if (heroInfos.containsKey(key)) heroInfos[key] else null)
+        // pontinhos: o atual fica mais largo e brilhante
+        val dots = findViewById<android.widget.LinearLayout>(R.id.heroDots)
+        for (k in 0 until dots.childCount) {
+            val v = dots.getChildAt(k)
+            val on = k == i
+            v.animate().alpha(if (on) 1f else 0.35f).setDuration(200).start()
+            v.layoutParams = v.layoutParams.apply { width = ((if (on) 16 else 6) * resources.displayMetrics.density).toInt() }
+        }
+        if (!heroInfos.containsKey(key)) {
+            heroInfos[key] = null                           // já pedido: evita repetir
+            val r = repo ?: return
+            lifecycleScope.launch {
+                val info = when (val p = item.payload) {
+                    is SeriesRef -> r.seriesInfo(p)
+                    is StreamRef -> r.vodInfo(p.url)
+                    else -> null
+                }
+                heroInfos[key] = info
+                if (info != null && heroItems.getOrNull(heroIndex)?.let(::heroKey) == key) bindHero(item, info)
+            }
+        }
+    }
+
+    private fun bindHero(item: HomeItem, info: VodInfo?) {
+        val meta = listOfNotNull(
+            info?.year?.takeIf { it.isNotBlank() },
+            info?.duration?.takeIf { it.isNotBlank() },
+            info?.rating?.takeIf { it.isNotBlank() }?.let { "★ $it" },
+            (info?.genre?.takeIf { it.isNotBlank() } ?: item.subtitle).takeIf { it.isNotBlank() }
+        ).joinToString("  ·  ")
+        findViewById<TextView>(R.id.heroMeta).text = meta
+        findViewById<TextView>(R.id.heroDesc).text =
+            info?.plot?.takeIf { it.isNotBlank() } ?: item.description
+        val img = info?.backdrop?.takeIf { it.isNotBlank() } ?: item.imageUrl
+        findViewById<ImageView>(R.id.heroImage).load(img) { crossfade(350) }
+    }
+
+    /** Início: destaque + fileiras (continuar assistindo, filmes e séries novos, algumas categorias). */
+    private fun loadHome() {
+        val r = repo ?: return
+        if (!r.isCached(1) || !r.isCached(2)) findViewById<View>(R.id.loading).visibility = View.VISIBLE
+        lifecycleScope.launch {
+            val (movies, series) = try {
+                coroutineScope {
+                    val m = async { runCatching { r.rows(1) }.getOrDefault(emptyList()) }
+                    val s = async { runCatching { r.rows(2) }.getOrDefault(emptyList()) }
+                    m.await() to s.await()
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: OutOfMemoryError) {
+                Toast.makeText(this@HomeActivity, "Lista grande demais para a memória deste aparelho.", Toast.LENGTH_LONG).show()
+                emptyList<HomeRow>() to emptyList()
+            }
+            findViewById<View>(R.id.loading).visibility = View.GONE
+            if (currentTab != HOME) return@launch
+            val rows = homeRows(movies, series)
+            if (rows.isEmpty()) {
+                Toast.makeText(this@HomeActivity, "Esta lista não tem filmes nem séries.", Toast.LENGTH_SHORT).show()
+                heroBox.visibility = View.GONE
+                return@launch
+            }
+            this@HomeActivity.rows = rows
+            catAdapter = null
+            catList.adapter = null
+            rowsAdapter = RowsAdapter(rows, ::onItemFocused, ::onItemClicked)
+            rowsList.adapter = rowsAdapter
+            rowsList.visibility = View.VISIBLE
+            gridList.visibility = View.GONE
+            fadeIn(rowsList)
+            // destaque: alterna filmes e séries mais recentes
+            val m = movies.firstOrNull()?.items.orEmpty().take(HERO_COUNT)
+            val s = series.firstOrNull()?.items.orEmpty().take(HERO_COUNT)
+            val mix = ArrayList<HomeItem>()
+            for (k in 0 until maxOf(m.size, s.size)) { m.getOrNull(k)?.let(mix::add); s.getOrNull(k)?.let(mix::add) }
+            setHero(mix.filter { !it.imageUrl.isNullOrBlank() }.ifEmpty { mix }.take(HERO_COUNT * 2))
+            fadeIn(heroBox)
+            r.prefetch(0)
+        }
+    }
+
+    private fun homeRows(movies: List<HomeRow>, series: List<HomeRow>): List<HomeRow> {
+        val xtream = loadedCfg?.type == SourceType.XTREAM
+        val out = ArrayList<HomeRow>()
+        val resume = history.row(1)?.items.orEmpty() + history.row(2)?.items.orEmpty()
+        if (resume.isNotEmpty()) out += HomeRow("Continuar", "assistindo", RowStyle.CARD, resume.take(20))
+        movies.firstOrNull()?.let { out += if (xtream) it.copy(title = "Filmes", highlight = "adicionados recentemente") else it }
+        series.firstOrNull()?.let { out += if (xtream) it.copy(title = "Séries", highlight = "adicionadas recentemente") else it }
+        val mo = movies.drop(1).take(3)
+        val se = series.drop(1).take(3)
+        for (k in 0 until maxOf(mo.size, se.size)) { mo.getOrNull(k)?.let(out::add); se.getOrNull(k)?.let(out::add) }
+        return out
+    }
+
+    private companion object {
+        const val HOME = 3
+        const val HERO_MS = 8000L
+        const val HERO_COUNT = 4
     }
 
     // ---------- lista de categorias que desliza para dentro ----------
@@ -189,7 +380,7 @@ class HomeActivity : AppCompatActivity() {
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT && event.action == KeyEvent.ACTION_DOWN) {
             val f = currentFocus
-            if (f != null && inContent(f)) {
+            if (f != null && inContent(f) && currentTab != HOME) {
                 val next = f.focusSearch(View.FOCUS_LEFT)
                 if (next == null || !inContent(next)) {
                     openCats(); return true
@@ -234,7 +425,7 @@ class HomeActivity : AppCompatActivity() {
             repo = ContentRepository(applicationContext, cfg)
             live.reset()
             currentTab = -1
-            selectTab(0)
+            selectTab(HOME)
         }
     }
 
@@ -247,6 +438,7 @@ class HomeActivity : AppCompatActivity() {
             rowsList.visibility = View.GONE
             gridList.visibility = View.GONE
             findViewById<View>(R.id.detailBox).visibility = View.GONE
+            heroBox.visibility = View.GONE
             findViewById<View>(R.id.loading).visibility = View.GONE
             box.findViewById<View>(R.id.btnAddList).requestFocus()
         }
@@ -258,11 +450,18 @@ class HomeActivity : AppCompatActivity() {
         currentTab = i
         catIndex = 0
         tabs.forEachIndexed { idx, t -> t.isActivated = idx == i }
-        if (i == 0) {
+        heroBox.visibility = View.GONE
+        stopHeroTicker()
+        val top = if (i == HOME) 290 else 196
+        (rowsList.layoutParams as FrameLayout.LayoutParams).topMargin = (top * resources.displayMetrics.density).toInt()
+        rowsList.requestLayout()
+        if (i == 0 || i == HOME) {
             // Canais: o painel ao vivo ocupa a página principal no lugar das fileiras
+            // Início: o destaque aparece quando o catálogo chega
             rowsList.visibility = View.GONE
             gridList.visibility = View.GONE
             findViewById<View>(R.id.detailBox).visibility = View.GONE
+            if (i == HOME) live.hide()
         } else {
             live.hide()
             findViewById<View>(R.id.detailBox).visibility = View.VISIBLE
@@ -271,6 +470,7 @@ class HomeActivity : AppCompatActivity() {
     }
 
     private fun loadRows(tab: Int) {
+        if (tab == HOME) { loadHome(); return }
         val r = repo ?: return
         // só mostra o "carregando" se ainda não há nada em cache para esta aba
         if (!r.isCached(tab)) findViewById<View>(R.id.loading).visibility = View.VISIBLE
@@ -294,6 +494,7 @@ class HomeActivity : AppCompatActivity() {
                 Toast.makeText(this@HomeActivity, "Esta lista não tem $what.", Toast.LENGTH_SHORT).show()
             }
             showRows(rows)
+            r.prefetch(1, 2, 0)                           // aquece as outras abas em segundo plano
         }
     }
 
@@ -341,6 +542,7 @@ class HomeActivity : AppCompatActivity() {
         if (catIndex == 0) {
             gridList.visibility = View.GONE
             rowsList.visibility = View.VISIBLE
+            fadeIn(rowsList)
             rows.firstOrNull()?.items?.firstOrNull()?.let(::onItemFocused)
         } else {
             val row = rows.getOrNull(catIndex - 1) ?: return
@@ -348,6 +550,7 @@ class HomeActivity : AppCompatActivity() {
             gridAdapter.submitList(row.items) { gridList.scrollToPosition(0) }
             rowsList.visibility = View.GONE
             gridList.visibility = View.VISIBLE
+            fadeIn(gridList)
             row.items.firstOrNull()?.let(::onItemFocused)
         }
     }
@@ -361,6 +564,7 @@ class HomeActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         uiHandler.removeCallbacks(applyFocus)
+        stopHeroTicker()
         super.onDestroy()
     }
 
@@ -369,16 +573,16 @@ class HomeActivity : AppCompatActivity() {
             is StreamRef -> {
                 PlaybackQueue.set(emptyList(), -1, repo)
                 // filmes abrem a tela de detalhes; canais ao vivo continuam indo direto ao player
-                if (currentTab == 1) startActivity(DetailsActivity.intent(this, item, p.url))
+                if (currentTab == 1 || currentTab == HOME) startActivity(DetailsActivity.intent(this, item, p.url))
                 else play(item, p.url, 0L)
             }
-            is ResumeRef -> play(item, p.stream.url, p.positionMs)
+            is ResumeRef -> play(item, p.stream.url, p.positionMs, if (p.tab >= 0) p.tab else currentTab)
             is SeriesRef -> startActivity(DetailsActivity.intent(this, item, seriesId = p.seriesId))
         }
     }
 
-    private fun play(item: HomeItem, url: String, startMs: Long) {
-        startActivity(VodPlayerActivity.intent(this, item, url, currentTab, startMs))
+    private fun play(item: HomeItem, url: String, startMs: Long, tab: Int = currentTab) {
+        startActivity(VodPlayerActivity.intent(this, item, url, tab, startMs))
     }
 
     override fun onRestart() {
@@ -391,10 +595,12 @@ class HomeActivity : AppCompatActivity() {
 
     override fun onStart() {
         super.onStart()
+        if (currentTab == HOME) startHeroTicker()
         if (currentTab == 0) live.start()          // volta do player: retoma o canal (e o que trocou na tela cheia)
     }
 
     override fun onStop() {
+        stopHeroTicker()
         live.stop()                                // não deixa o vídeo tocando em segundo plano
         super.onStop()
     }
