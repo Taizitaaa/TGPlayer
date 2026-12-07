@@ -16,6 +16,14 @@
         app:show_timeout="4000"
         app:use_controller="true" />
 
+    <!-- mpv desenha aqui (só nos canais ao vivo que tocam no mpv) -->
+    <SurfaceView
+        android:id="@+id/mpvSurface"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:focusable="false"
+        android:visibility="gone" />
+
     <!-- Informações do canal / vídeo -->
     <LinearLayout
         android:id="@+id/infoPanel"

@@ -61,6 +61,7 @@ import java.util.concurrent.TimeUnit
 class VodPlayerActivity : AppCompatActivity() {
 
     private var player: ExoPlayer? = null
+    private var livePlayback: LivePlayback? = null     // canais ao vivo: ExoPlayer/mpv com fallback
     private lateinit var playerView: PlayerView
     private lateinit var history: WatchHistory
     private lateinit var item: HomeItem
@@ -167,6 +168,16 @@ class VodPlayerActivity : AppCompatActivity() {
         triedAlternate = false
         hideMessage()
         if (playInfoOpen) closePlayInfo()
+
+        if (tab == 0) {
+            // Ao Vivo: quem escolhe o player (ExoPlayer ou mpv) e trata as falhas é o LivePlayback
+            livePlayback = LivePlayback(this, playerView, findViewById(R.id.mpvSurface), object : LivePlayback.Ui {
+                override fun onMessage(text: String?) { if (text == null) hideMessage() else showMessage(text) }
+                override fun onEngine(kind: EngineKind, note: String) {}
+            }).also { it.play(url) }
+            showInfo()
+            return
+        }
 
         val cfg = SourceStore(this).load()
         val ua = cfg?.userAgent?.ifBlank { null } ?: "Mozilla/5.0"
@@ -552,11 +563,7 @@ class VodPlayerActivity : AppCompatActivity() {
         handler.removeCallbacksAndMessages(null)
         hideMessage()
         history.saveLast(tab, item, url)
-        player?.apply {
-            setMediaItem(MediaItem.fromUri(url))
-            prepare()
-            playWhenReady = true
-        }
+        livePlayback?.play(url)
         showInfo()
     }
 
@@ -631,6 +638,8 @@ class VodPlayerActivity : AppCompatActivity() {
     override fun onStop() {
         handler.removeCallbacksAndMessages(null)
         saveProgress()
+        livePlayback?.release()
+        livePlayback = null
         playerView.player = null
         player?.release()
         player = null

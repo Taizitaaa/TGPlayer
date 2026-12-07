@@ -2,6 +2,9 @@
 -keep class com.xtreamtv.** { *; }
 -keepclassmembers class * extends android.app.Activity { *; }
 
+# libmpv: o código nativo chama métodos Java por nome (reflexão JNI); sem isto o release quebra
+-keep class dev.jdtech.mpv.** { *; }
+
 # NanoHTTPD (servidor local de configuração por QR code)
 -keep class fi.iki.elonen.** { *; }
 -dontwarn fi.iki.elonen.**

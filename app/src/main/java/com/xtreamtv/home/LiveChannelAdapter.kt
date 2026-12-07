@@ -18,7 +18,8 @@ import com.xtreamtv.R
 class LiveChannelAdapter(
     private val items: List<HomeItem>,
     private val onNeedNow: (position: Int) -> Unit,
-    private val onClick: (position: Int) -> Unit
+    private val onClick: (position: Int) -> Unit,
+    private val onLongClick: (position: Int) -> Unit = {}
 ) : RecyclerView.Adapter<LiveChannelAdapter.VH>() {
 
     class VH(v: View) : RecyclerView.ViewHolder(v) {
@@ -50,6 +51,10 @@ class LiveChannelAdapter(
         h.itemView.setOnClickListener {
             val p = h.bindingAdapterPosition
             if (p != RecyclerView.NO_POSITION) onClick(p)
+        }
+        h.itemView.setOnLongClickListener {
+            val p = h.bindingAdapterPosition
+            if (p != RecyclerView.NO_POSITION) { onLongClick(p); true } else false
         }
         return h
     }

@@ -77,6 +77,7 @@
 
     <!-- Detalhes do item em foco -->
     <LinearLayout
+        android:id="@+id/detailBox"
         android:layout_width="400dp"
         android:layout_height="wrap_content"
         android:layout_gravity="top|end"
@@ -124,6 +125,16 @@
         android:paddingTop="26dp"
         android:paddingEnd="16dp"
         android:paddingBottom="24dp"
+        android:visibility="gone" />
+
+    <!-- Aba Canais: lista de canais + vídeo + programação, na própria página principal -->
+    <include
+        android:id="@+id/livePanel"
+        layout="@layout/view_live_panel"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:layout_marginStart="64dp"
+        android:layout_marginTop="52dp"
         android:visibility="gone" />
 
     <!-- Lista de categorias: some por padrão; aparece ao apertar "esquerda" no começo do conteúdo -->

@@ -42,6 +42,7 @@ class HomeActivity : AppCompatActivity() {
     private var loadedCfg: SourceConfig? = null
     private var loadedProfile: String? = null
     private var currentTab = -1   // 0 Ao Vivo, 1 Filmes, 2 Séries
+    private lateinit var live: LivePanel
     private lateinit var rowsAdapter: RowsAdapter
     private lateinit var gridAdapter: PosterAdapter
     private val uiHandler = Handler(Looper.getMainLooper())
@@ -79,6 +80,7 @@ class HomeActivity : AppCompatActivity() {
 
         store = SourceStore(this)
         history = WatchHistory(this)
+        live = LivePanel(this, findViewById(R.id.livePanel))
         rowsList = findViewById(R.id.rowsList)
         rowsList.layoutManager = LinearLayoutManager(this)
         rowsList.setHasFixedSize(true)
@@ -178,13 +180,15 @@ class HomeActivity : AppCompatActivity() {
         catList.post { focus(5) }
     }
 
+    private fun inContent(v: View) = isInside(v, rowsList) || isInside(v, gridList) || live.contains(v)
+
     /** "Esquerda" no começo de uma fileira/grade não tem para onde ir: abre a lista de categorias. */
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT && event.action == KeyEvent.ACTION_DOWN) {
             val f = currentFocus
-            if (f != null && (isInside(f, rowsList) || isInside(f, gridList))) {
+            if (f != null && inContent(f)) {
                 val next = f.focusSearch(View.FOCUS_LEFT)
-                if (next == null || !(isInside(next, rowsList) || isInside(next, gridList))) {
+                if (next == null || !inContent(next)) {
                     openCats(); return true
                 }
             }
@@ -208,6 +212,7 @@ class HomeActivity : AppCompatActivity() {
         if (cfg != loadedCfg) {            // primeira vez, lista ou perfil trocados
             loadedCfg = cfg
             repo = ContentRepository(applicationContext, cfg)
+            live.reset()
             currentTab = -1
             selectTab(0)
         }
@@ -218,6 +223,15 @@ class HomeActivity : AppCompatActivity() {
         currentTab = i
         catIndex = 0
         tabs.forEachIndexed { idx, t -> t.isActivated = idx == i }
+        if (i == 0) {
+            // Canais: o painel ao vivo ocupa a página principal no lugar das fileiras
+            rowsList.visibility = View.GONE
+            gridList.visibility = View.GONE
+            findViewById<View>(R.id.detailBox).visibility = View.GONE
+        } else {
+            live.hide()
+            findViewById<View>(R.id.detailBox).visibility = View.VISIBLE
+        }
         loadRows(i)
     }
 
@@ -228,7 +242,7 @@ class HomeActivity : AppCompatActivity() {
         lifecycleScope.launch {
             val rows = try {
                 val catalog = r.rows(tab)                       // roda fora da thread principal
-                listOfNotNull(history.row(tab)) + catalog
+                if (tab == 0) catalog else listOfNotNull(history.row(tab)) + catalog
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: OutOfMemoryError) {
@@ -262,7 +276,8 @@ class HomeActivity : AppCompatActivity() {
             onSelect = ::selectCategory,
             onClick = { i ->
                 selectCategory(i)
-                (if (gridList.visibility == View.VISIBLE) gridList else rowsList).requestFocus()
+                if (currentTab == 0) live.focusList()
+                else (if (gridList.visibility == View.VISIBLE) gridList else rowsList).requestFocus()
             }
         )
         catList.adapter = catAdapter
@@ -278,6 +293,16 @@ class HomeActivity : AppCompatActivity() {
 
     /** 0 = todas as fileiras; n = só os itens da categoria n, em grade. */
     private fun applyCategory() {
+        if (currentTab == 0) {
+            // Canais: a lista (todos ou da categoria) vai para o painel ao vivo
+            rowsList.visibility = View.GONE
+            gridList.visibility = View.GONE
+            val chosen = rows.getOrNull(catIndex - 1)
+            val channels = if (catIndex == 0) rows.flatMap { it.items } else chosen?.items.orEmpty()
+            val name = chosen?.let { listOf(it.title, it.highlight).filter { s -> s.isNotBlank() }.joinToString(" ") }.orEmpty()
+            live.show(channels, name, repo)
+            return
+        }
         if (catIndex == 0) {
             gridList.visibility = View.GONE
             rowsList.visibility = View.VISIBLE
@@ -307,17 +332,7 @@ class HomeActivity : AppCompatActivity() {
     private fun onItemClicked(item: HomeItem) {
         when (val p = item.payload) {
             is StreamRef -> {
-                if (currentTab == 0) {
-                    // canais da mesma categoria, para trocar de canal no player
-                    val list = rows.firstOrNull { r -> r.items.any { it === item } }?.items ?: listOf(item)
-                    PlaybackQueue.set(list, list.indexOfFirst { it === item }.coerceAtLeast(0), repo)
-                    // Ao Vivo abre a tela dividida (lista de canais + vídeo + programação)
-                    val cat = rows.firstOrNull { r -> r.items.any { it === item } }
-                        ?.let { listOf(it.title, it.highlight).filter { s -> s.isNotBlank() }.joinToString(" ") }.orEmpty()
-                    WatchHistory(this).saveLast(0, item.copy(id = p.url), p.url)
-                    startActivity(LiveTvActivity.intent(this, cat))
-                    return
-                } else PlaybackQueue.set(emptyList(), -1, repo)
+                PlaybackQueue.set(emptyList(), -1, repo)
                 play(item, p.url, 0L)
             }
             is ResumeRef -> play(item, p.stream.url, p.positionMs)
@@ -333,6 +348,22 @@ class HomeActivity : AppCompatActivity() {
         super.onRestart()
         // volta do player: atualiza a fileira "Continuar assistindo"
         // o catálogo fica em cache no repositório; só o histórico é lido de novo
-        if (currentTab >= 0) loadRows(currentTab)
+        // (na aba Canais não precisa: o painel ao vivo retoma sozinho no onStart)
+        if (currentTab > 0) loadRows(currentTab)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if (currentTab == 0) live.start()          // volta do player: retoma o canal (e o que trocou na tela cheia)
+    }
+
+    override fun onStop() {
+        live.stop()                                // não deixa o vídeo tocando em segundo plano
+        super.onStop()
+    }
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        if (live.visible && live.onKey(keyCode)) return true
+        return super.onKeyDown(keyCode, event)
     }
 }

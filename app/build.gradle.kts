@@ -1,3 +1,5 @@
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -9,13 +11,15 @@ android {
 
     defaultConfig {
         applicationId = "com.xtreamtv"
-        minSdk = 23
+        minSdk = 26          // o libmpv (mpv) exige Android 8.0+
         targetSdk = 35
         // No GitHub Actions o número sobe a cada build (VERSION_CODE); é com ele que o app sabe se há versão nova
         val code = System.getenv("VERSION_CODE")?.toIntOrNull() ?: 3
         versionCode = code
         versionName = "2.0.$code"
         // "dono/repositório" do GitHub: o Actions preenche sozinho; é de onde o app busca as atualizações
+        // mpv traz bibliotecas nativas grandes: só as arquiteturas de TV/celular reais (sem x86)
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
         buildConfigField("String", "UPDATE_REPO", "\"${System.getenv("GITHUB_REPOSITORY") ?: ""}\"")
     }
 
@@ -44,9 +48,10 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    kotlinOptions {
-        jvmTarget = "17"
-    }
+}
+
+kotlin {
+    compilerOptions { jvmTarget.set(JvmTarget.JVM_17) }
 }
 
 dependencies {
@@ -66,4 +71,6 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer-hls:1.8.0")
     implementation("androidx.media3:media3-datasource-okhttp:1.8.0")
     implementation("androidx.media3:media3-ui:1.8.0")
+    // mpv: player de reserva para os canais que o ExoPlayer não abre
+    implementation("dev.jdtech.mpv:libmpv:1.0.0")
 }

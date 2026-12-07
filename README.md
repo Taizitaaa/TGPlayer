@@ -25,5 +25,6 @@ Se o repositório for público, qualquer pessoa poderia assinar um APK com ela; 
 ## Observações
 - Este projeto foi escrito sem o código-fonte do app original e ainda não foi compilado.
   Se o primeiro build falhar, o log da execução em Actions mostra a linha do erro.
-- Ao Vivo usa o mesmo player dos filmes. A troca de canais por lista lateral do app antigo não foi recriada.
+- **Players ao vivo:** ExoPlayer abre rápido (buffer inicial pequeno); se um canal falhar, o app tenta o **mpv** sozinho e, se o mpv resolver, memoriza o canal. Segure o OK em um canal da lista para escolher o player só dele (Automático, ExoPlayer ou mpv). O mpv exige Android 8+.
+- Ao Vivo (aba Canais) fica na própria página principal: lista de canais à esquerda, vídeo, canal atual e programação à direita (`LivePanel`). OK no canal que está tocando abre em tela cheia.
 - A lista (servidor, usuário, senha, link ou arquivo) fica salva no aparelho em `SourceStore`.
