@@ -44,7 +44,7 @@ class RowsAdapter(
             initialPrefetchItemCount = 6          // pré-carrega itens da fileira antes de ela aparecer
         }
         vh.list.setRecycledViewPool(pool)
-        vh.list.setHasFixedSize(true)
+        // sem setHasFixedSize(true): o RecyclerView usa wrap_content (lint InvalidSetHasFixedSize)
         vh.list.setItemViewCacheSize(4)
         vh.list.adapter = adapter
         return vh
