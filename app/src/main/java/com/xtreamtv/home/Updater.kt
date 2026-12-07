@@ -49,7 +49,7 @@ object Updater {
             when {
                 rel == null -> if (manual) toast(activity, "Não consegui verificar atualizações agora.")
                 rel.code > BuildConfig.VERSION_CODE -> ask(activity, rel)
-                manual -> toast(activity, "Você já está na versão mais recente (${BuildConfig.VERSION_CODE}).")
+                manual -> toast(activity, "Você já está na versão mais recente (${BuildConfig.VERSION_NAME}).")
             }
         }
     }
@@ -74,7 +74,7 @@ object Updater {
     private fun ask(activity: Activity, rel: Release) {
         AlertDialog.Builder(activity)
             .setTitle("Nova versão disponível")
-            .setMessage("Versão ${rel.code} (você tem a ${BuildConfig.VERSION_CODE}).\nBaixar e instalar agora? Seus perfis e listas são mantidos.")
+            .setMessage("Você tem a versão ${BuildConfig.VERSION_NAME}.\nBaixar e instalar a nova agora? Seus perfis e listas são mantidos.")
             .setPositiveButton("Atualizar") { _, _ -> download(activity, rel) }
             .setNegativeButton("Depois", null)
             .show()

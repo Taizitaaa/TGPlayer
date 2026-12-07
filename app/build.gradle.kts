@@ -16,7 +16,7 @@ android {
         // No GitHub Actions o número sobe a cada build (VERSION_CODE); é com ele que o app sabe se há versão nova
         val code = System.getenv("VERSION_CODE")?.toIntOrNull() ?: 3
         versionCode = code
-        versionName = "2.0.$code"
+        versionName = "2.0.${System.getenv("BUILD_NUMBER") ?: code.toString()}"
         // "dono/repositório" do GitHub: o Actions preenche sozinho; é de onde o app busca as atualizações
         // mpv traz bibliotecas nativas grandes: só as arquiteturas de TV/celular reais (sem x86)
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }

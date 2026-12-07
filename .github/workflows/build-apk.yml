@@ -12,8 +12,8 @@ jobs:
   build:
     runs-on: ubuntu-latest
     env:
-      # sobe a cada build; o app compara com a versão instalada
-      VERSION_CODE: ${{ github.run_number }}
+      # número "bonito" da versão (2.0.N), só para mostrar
+      BUILD_NUMBER: ${{ github.run_number }}
     steps:
       - uses: actions/checkout@v4
 
@@ -25,6 +25,11 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 8.11.1
+
+      # O app compara este número com o instalado para saber se há versão nova. Usa os minutos desde 1970:
+      # sempre cresce, mesmo que existam dois workflows (cada um com a sua contagem de execuções).
+      - name: Definir número da versão
+        run: echo "VERSION_CODE=$(( $(date +%s) / 60 ))" >> "$GITHUB_ENV"
 
       - name: Compilar APK release (otimizado)
         run: gradle assembleRelease --no-daemon --stacktrace
@@ -42,8 +47,8 @@ jobs:
       - name: Publicar Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: build-${{ github.run_number }}
-          name: Versão ${{ github.run_number }}
-          body: "Atualização automática do Xtream TV (versão ${{ github.run_number }})."
+          tag_name: build-${{ env.VERSION_CODE }}
+          name: Versão 2.0.${{ github.run_number }}
+          body: "Atualização automática do Xtream TV (versão 2.0.${{ github.run_number }})."
           files: XtreamTV.apk
           make_latest: true

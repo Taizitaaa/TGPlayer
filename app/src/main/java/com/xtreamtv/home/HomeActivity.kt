@@ -62,7 +62,6 @@ class HomeActivity : AppCompatActivity() {
         findViewById<TextView>(R.id.txtGenres).text = item.subtitle
         findViewById<TextView>(R.id.txtTitle).text = item.title
         findViewById<TextView>(R.id.txtDesc).text = item.description
-        findViewById<ImageView>(R.id.backdrop).load(item.imageUrl) { crossfade(200) }
         // guia de programação (EPG) dos canais ao vivo
         epgJob?.cancel()
         val ref = item.payload as? StreamRef
@@ -78,11 +77,8 @@ class HomeActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
 
-        // fundo desfocado (Android 12+): o "vidro" dos painéis fica sobre uma imagem suave
-        if (android.os.Build.VERSION.SDK_INT >= 31) {
-            findViewById<ImageView>(R.id.backdrop).setRenderEffect(
-                android.graphics.RenderEffect.createBlurEffect(22f, 22f, android.graphics.Shader.TileMode.CLAMP))
-        }
+        // o fundo não mostra mais a imagem do item em foco: fica o fundo liso do tema
+        findViewById<ImageView>(R.id.backdrop).visibility = View.GONE
 
         store = SourceStore(this)
         history = WatchHistory(this)
