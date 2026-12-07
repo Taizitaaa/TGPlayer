@@ -34,6 +34,7 @@ class MpvEngine(
     private var url: String? = null
     private var loadAt = 0L
     private var ready = false
+    private var mpv: MPVLib? = null      // libmpv 1.0+: a API é por instância (MPVLib.create devolve o objeto)
 
     init {
         active?.takeIf { it !== this }?.release()
@@ -71,7 +72,7 @@ class MpvEngine(
         ready = false
         loadAt = System.currentTimeMillis()
         try {
-            MPVLib.command(arrayOf("loadfile", u))
+            mpv!!.command(arrayOf("loadfile", u))
         } catch (t: Throwable) {
             fail("O mpv não conseguiu abrir este canal."); return
         }
@@ -81,26 +82,28 @@ class MpvEngine(
 
     private fun initCore(): Boolean {
         return try {
-            MPVLib.create(ctx.applicationContext)
-            MPVLib.setOptionString("vo", "gpu")
-            MPVLib.setOptionString("gpu-context", "android")
-            MPVLib.setOptionString("opengl-es", "yes")
-            MPVLib.setOptionString("hwdec", "mediacodec,mediacodec-copy")
-            MPVLib.setOptionString("hwdec-codecs", "h264,hevc,mpeg4,mpeg2video,vp8,vp9,av1")
-            MPVLib.setOptionString("ao", "audiotrack,opensles")
-            MPVLib.setOptionString("user-agent", ua)
-            MPVLib.setOptionString("tls-verify", "no")              // listas IPTV costumam ter certificado ruim
-            MPVLib.setOptionString("network-timeout", "15")
-            MPVLib.setOptionString("cache", "yes")
-            MPVLib.setOptionString("demuxer-max-bytes", "32MiB")
-            MPVLib.setOptionString("demuxer-readahead-secs", "8")
-            MPVLib.setOptionString("alang", "pt,por")
-            MPVLib.setOptionString("sid", "no")
-            MPVLib.attachSurface(surface.holder.surface)            // define o "wid": antes do init()
-            MPVLib.init()
+            val m = MPVLib.create(ctx.applicationContext)
+            mpv = m
+            m.setOptionString("vo", "gpu")
+            m.setOptionString("gpu-context", "android")
+            m.setOptionString("opengl-es", "yes")
+            m.setOptionString("hwdec", "mediacodec,mediacodec-copy")
+            m.setOptionString("hwdec-codecs", "h264,hevc,mpeg4,mpeg2video,vp8,vp9,av1")
+            m.setOptionString("ao", "audiotrack,opensles")
+            m.setOptionString("user-agent", ua)
+            m.setOptionString("tls-verify", "no")              // listas IPTV costumam ter certificado ruim
+            m.setOptionString("network-timeout", "15")
+            m.setOptionString("cache", "yes")
+            m.setOptionString("demuxer-max-bytes", "32MiB")
+            m.setOptionString("demuxer-readahead-secs", "8")
+            m.setOptionString("alang", "pt,por")
+            m.setOptionString("sid", "no")
+            m.attachSurface(surface.holder.surface)            // define o "wid": antes do init()
+            m.init()
             coreUp = true
             true
         } catch (t: Throwable) {
+            mpv = null
             fail("O mpv não está disponível neste aparelho.")
             false
         }
@@ -110,17 +113,20 @@ class MpvEngine(
         handler.removeCallbacks(poll)
         if (!coreUp) return
         coreUp = false
-        if (active !== this) return                                  // outro engine já assumiu o núcleo
-        runCatching { MPVLib.detachSurface() }
-        runCatching { MPVLib.destroy() }
+        val m = mpv
+        mpv = null
+        if (m == null) return
+        runCatching { m.detachSurface() }
+        runCatching { m.destroy() }
     }
 
     // ---------- estado ----------
     private val poll = object : Runnable {
         override fun run() {
             if (!coreUp || released) return
-            val pos = runCatching { MPVLib.getPropertyDouble("time-pos") }.getOrNull()
-            val idle = runCatching { MPVLib.getPropertyBoolean("idle-active") }.getOrNull() == true
+            val m = mpv ?: return
+            val pos = runCatching { m.getPropertyDouble("time-pos") }.getOrNull()
+            val idle = runCatching { m.getPropertyBoolean("idle-active") }.getOrNull() == true
             if (!ready && pos != null) {
                 ready = true
                 cb.onReady()
