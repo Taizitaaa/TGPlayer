@@ -6,15 +6,20 @@ import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.text.InputFilter
 import android.text.InputType
+import android.animation.ValueAnimator
+import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.view.animation.DecelerateInterpolator
+import android.view.animation.OvershootInterpolator
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.xtreamtv.R
@@ -30,6 +35,7 @@ class ProfileActivity : AppCompatActivity() {
     private lateinit var store: ProfileStore
     private lateinit var list: RecyclerView
     private var switching = false
+    private var introRunning = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -40,8 +46,67 @@ class ProfileActivity : AppCompatActivity() {
         list = findViewById(R.id.profileList)
         list.layoutManager = LinearLayoutManager(this)
         refresh()
-        if (store.all().isEmpty()) showEditor(null)     // primeira vez: já pede o nome
+        // Sem perfis ainda: aparece só o "+ Novo perfil"; o nome só é pedido depois que a pessoa escolhê-lo.
         showLastCrash()
+        if (!switching && savedInstanceState == null) playIntro()
+    }
+
+    // ---------- abertura animada ----------
+    /** Logo que surge com zoom, brilho e espaçamento de letras, uma linha que abre, e some revelando os perfis. */
+    private fun playIntro() {
+        val intro = findViewById<View>(R.id.intro)
+        val logo = findViewById<TextView>(R.id.introLogo)
+        val line = findViewById<View>(R.id.introLine)
+        val accent = ContextCompat.getColor(this, R.color.pb_accent)
+
+        introRunning = true
+        intro.visibility = View.VISIBLE
+        list.visibility = View.INVISIBLE
+        logo.scaleX = 0.6f; logo.scaleY = 0.6f
+
+        // espaçamento das letras fecha e o brilho pulsa
+        ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 1300
+            interpolator = DecelerateInterpolator()
+            addUpdateListener {
+                val t = it.animatedValue as Float
+                logo.letterSpacing = 0.35f * (1f - t) + 0.02f
+                logo.setShadowLayer(8f + 28f * kotlin.math.sin(t * Math.PI).toFloat(), 0f, 0f, accent)
+            }
+            start()
+        }
+        logo.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(1100)
+            .setInterpolator(OvershootInterpolator(1.1f)).start()
+        line.animate().scaleX(1f).setStartDelay(500).setDuration(900)
+            .setInterpolator(DecelerateInterpolator()).withEndAction {
+                // segura um instante e sai
+                logo.animate().scaleX(1.12f).scaleY(1.12f).setStartDelay(350).setDuration(450).start()
+                intro.animate().alpha(0f).setStartDelay(350).setDuration(450)
+                    .withEndAction { endIntro() }.start()
+            }.start()
+    }
+
+    private fun endIntro() {
+        if (!introRunning) return
+        introRunning = false
+        val intro = findViewById<View>(R.id.intro)
+        intro.animate().cancel()
+        intro.visibility = View.GONE
+        list.alpha = 0f
+        list.visibility = View.VISIBLE
+        list.animate().alpha(1f).setDuration(350).start()
+        list.post { list.getChildAt(0)?.findViewById<View>(R.id.avatarBox)?.requestFocus() }
+    }
+
+    /** Qualquer tecla/toque pula a abertura. */
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (introRunning) { if (event.action == KeyEvent.ACTION_UP) endIntro(); return true }
+        return super.dispatchKeyEvent(event)
+    }
+
+    override fun onTouchEvent(event: android.view.MotionEvent): Boolean {
+        if (introRunning) { endIntro(); return true }
+        return super.onTouchEvent(event)
     }
 
     /** Se o app fechou sozinho da última vez, mostra o erro registrado (para enviar ao desenvolvedor). */
@@ -138,7 +203,6 @@ class ProfileActivity : AppCompatActivity() {
                 store.delete(p.id)
                 Toast.makeText(this, "Perfil excluído", Toast.LENGTH_SHORT).show()
                 refresh()
-                if (store.all().isEmpty()) showEditor(null)
             }
             .setNegativeButton("Cancelar", null)
             .show()

@@ -1,44 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Liquid glass nas linhas da lista de categorias -->
+<!-- Minimalista: sem borda; ativo = fundo suave, foco = fundo mais claro -->
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:state_focused="true">
-        <layer-list>
-        <item>
-            <shape>
-                <gradient android:angle="270" android:startColor="#73FFFFFF" android:endColor="#2EFFFFFF" />
-                <stroke android:width="2dp" android:color="#FFFFFFFF" />
-                <corners android:radius="10dp" />
-            </shape>
-        </item>
-        <item android:gravity="top" android:height="13dp" android:top="2dp" android:left="8dp" android:right="8dp">
-            <shape>
-                <gradient android:angle="270" android:startColor="#8CFFFFFF" android:endColor="#00FFFFFF" />
-                <corners android:radius="7dp" />
-            </shape>
-        </item>
-        </layer-list>
-    </item>
-    <item android:state_activated="true">
-        <layer-list>
-        <item>
-            <shape>
-                <gradient android:angle="270" android:startColor="#808FD6F2" android:endColor="#384FB3D9" />
-                <stroke android:width="1.5dp" android:color="#99FFFFFF" />
-                <corners android:radius="10dp" />
-            </shape>
-        </item>
-        <item android:gravity="top" android:height="13dp" android:top="2dp" android:left="8dp" android:right="8dp">
-            <shape>
-                <gradient android:angle="270" android:startColor="#66FFFFFF" android:endColor="#00FFFFFF" />
-                <corners android:radius="7dp" />
-            </shape>
-        </item>
-        </layer-list>
-    </item>
-    <item>
-        <shape>
-            <solid android:color="#00000000" />
-            <corners android:radius="10dp" />
-        </shape>
-    </item>
+    <item android:state_focused="true"><shape><solid android:color="#4DFFFFFF" /><corners android:radius="10dp" /></shape></item>
+    <item android:state_activated="true"><shape><solid android:color="#33FFFFFF" /><corners android:radius="10dp" /></shape></item>
+    <item><shape><solid android:color="#00000000" /><corners android:radius="10dp" /></shape></item>
 </selector>

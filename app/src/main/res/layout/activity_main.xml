@@ -152,6 +152,39 @@
         android:paddingBottom="6dp"
         android:visibility="gone" />
 
+    <!-- Sem lista: a pessoa escolhe se quer adicionar agora ou depois -->
+    <LinearLayout
+        android:id="@+id/emptyState"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center"
+        android:gravity="center_horizontal"
+        android:orientation="vertical"
+        android:visibility="gone">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Nenhuma lista adicionada"
+            android:textColor="@color/pb_ink"
+            android:textSize="24sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="Adicione uma lista quando quiser, aqui ou no botão + da barra lateral."
+            android:textColor="@color/pb_muted"
+            android:textSize="13sp" />
+
+        <TextView
+            android:id="@+id/btnAddList"
+            style="@style/PbButton"
+            android:layout_marginTop="18dp"
+            android:text="Adicionar lista" />
+    </LinearLayout>
+
     <ProgressBar
         android:id="@+id/loading"
         style="?android:attr/progressBarStyleLarge"

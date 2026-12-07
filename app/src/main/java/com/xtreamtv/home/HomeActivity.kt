@@ -25,7 +25,7 @@ import java.util.Locale
 
 /**
  * Tela inicial. Copie o corpo para a sua MainActivity.
- * Sem lista configurada, abre a SourceActivity (Xtream, link M3U ou arquivo M3U).
+ * Sem lista configurada, mostra um aviso e o botão para adicionar (opcional); a SourceActivity abre só se a pessoa quiser.
  */
 class HomeActivity : AppCompatActivity() {
 
@@ -135,6 +135,9 @@ class HomeActivity : AppCompatActivity() {
         findViewById<View>(R.id.btnSettings).setOnClickListener {
             startActivity(Intent(this, SourceActivity::class.java))
         }
+        findViewById<View>(R.id.btnAddList).setOnClickListener {
+            startActivity(Intent(this, SourceActivity::class.java))
+        }
         findViewById<View>(R.id.btnSettings).setOnLongClickListener {
             Updater.check(this, manual = true); true
         }
@@ -200,9 +203,17 @@ class HomeActivity : AppCompatActivity() {
         super.onResume()
         val cfg = store.load()
         if (cfg == null) {
-            startActivity(Intent(this, SourceActivity::class.java))
+            // sem lista: não força a tela de lista; mostra um aviso e deixa a pessoa decidir
+            showEmpty(true)
+            if (loadedCfg != null) {           // a lista foi removida: limpa o que estava na tela
+                loadedCfg = null
+                repo = null
+                live.reset()
+                currentTab = -1
+            }
             return
         }
+        showEmpty(false)
         val pid = ProfileStore(this).currentId
         if (pid != loadedProfile) {        // perfil trocado: histórico próprio
             loadedProfile = pid
@@ -218,8 +229,23 @@ class HomeActivity : AppCompatActivity() {
         }
     }
 
+    /** Estado "sem lista": esconde o conteúdo e mostra o convite para adicionar (opcional). */
+    private fun showEmpty(empty: Boolean) {
+        val box = findViewById<View>(R.id.emptyState)
+        box.visibility = if (empty) View.VISIBLE else View.GONE
+        if (empty) {
+            live.hide()
+            rowsList.visibility = View.GONE
+            gridList.visibility = View.GONE
+            findViewById<View>(R.id.detailBox).visibility = View.GONE
+            findViewById<View>(R.id.loading).visibility = View.GONE
+            box.findViewById<View>(R.id.btnAddList).requestFocus()
+        }
+    }
+
     private fun selectTab(i: Int) {
         if (i == currentTab) return
+        if (repo == null) return              // sem lista não há o que mostrar
         currentTab = i
         catIndex = 0
         tabs.forEachIndexed { idx, t -> t.isActivated = idx == i }

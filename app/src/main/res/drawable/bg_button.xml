@@ -1,38 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Liquid glass azul no botão principal -->
+<!-- Minimalista: botão liso, sem borda nem brilho -->
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:state_focused="true">
-        <layer-list>
-        <item>
-            <shape>
-                <gradient android:angle="270" android:startColor="#E66CC4E6" android:endColor="#B32E86B0" />
-                <stroke android:width="2dp" android:color="#FFFFFFFF" />
-                <corners android:radius="22dp" />
-            </shape>
-        </item>
-        <item android:gravity="top" android:height="15dp" android:top="2dp" android:left="12dp" android:right="12dp">
-            <shape>
-                <gradient android:angle="270" android:startColor="#80FFFFFF" android:endColor="#00FFFFFF" />
-                <corners android:radius="19dp" />
-            </shape>
-        </item>
-        </layer-list>
-    </item>
-    <item >
-        <layer-list>
-        <item>
-            <shape>
-                <gradient android:angle="270" android:startColor="#B35DB9DC" android:endColor="#8C22698A" />
-                <stroke android:width="1dp" android:color="#99FFFFFF" />
-                <corners android:radius="22dp" />
-            </shape>
-        </item>
-        <item android:gravity="top" android:height="15dp" android:top="2dp" android:left="12dp" android:right="12dp">
-            <shape>
-                <gradient android:angle="270" android:startColor="#59FFFFFF" android:endColor="#00FFFFFF" />
-                <corners android:radius="19dp" />
-            </shape>
-        </item>
-        </layer-list>
-    </item>
+    <item android:state_focused="true"><shape><solid android:color="#FF7CCBE8" /><corners android:radius="22dp" /></shape></item>
+    <item><shape><solid android:color="#FF3D9CC4" /><corners android:radius="22dp" /></shape></item>
 </selector>

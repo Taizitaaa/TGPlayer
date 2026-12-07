@@ -28,3 +28,4 @@ Se o repositório for público, qualquer pessoa poderia assinar um APK com ela; 
 - **Players ao vivo:** ExoPlayer abre rápido (buffer inicial pequeno); se um canal falhar, o app tenta o **mpv** sozinho e, se o mpv resolver, memoriza o canal. Segure o OK em um canal da lista para escolher o player só dele (Automático, ExoPlayer ou mpv). O mpv exige Android 8+.
 - Ao Vivo (aba Canais) fica na própria página principal: lista de canais à esquerda, vídeo, canal atual e programação à direita (`LivePanel`). OK no canal que está tocando abre em tela cheia.
 - A lista (servidor, usuário, senha, link ou arquivo) fica salva no aparelho em `SourceStore`.
+- A lista é opcional: o app abre sem ela e mostra "Adicionar lista"; também dá para adicionar depois pelo botão **+** da barra lateral.

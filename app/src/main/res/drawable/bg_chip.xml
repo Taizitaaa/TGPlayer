@@ -1,55 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Liquid glass: vidro translúcido com brilho no topo e borda clara. foco = branco; atual = azul -->
+<!-- Minimalista: sem borda; ativo = fundo suave, foco = fundo mais claro -->
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:state_focused="true">
-        <layer-list>
-        <item>
-            <shape>
-                <gradient android:angle="270" android:startColor="#73FFFFFF" android:endColor="#2EFFFFFF" />
-                <stroke android:width="2dp" android:color="#FFFFFFFF" />
-                <corners android:radius="22dp" />
-            </shape>
-        </item>
-        <item android:gravity="top" android:height="14dp" android:top="2dp" android:left="10dp" android:right="10dp">
-            <shape>
-                <gradient android:angle="270" android:startColor="#8CFFFFFF" android:endColor="#00FFFFFF" />
-                <corners android:radius="19dp" />
-            </shape>
-        </item>
-        </layer-list>
-    </item>
-    <item android:state_activated="true">
-        <layer-list>
-        <item>
-            <shape>
-                <gradient android:angle="270" android:startColor="#8A8FD6F2" android:endColor="#404FB3D9" />
-                <stroke android:width="1.5dp" android:color="#B3FFFFFF" />
-                <corners android:radius="22dp" />
-            </shape>
-        </item>
-        <item android:gravity="top" android:height="14dp" android:top="2dp" android:left="10dp" android:right="10dp">
-            <shape>
-                <gradient android:angle="270" android:startColor="#73FFFFFF" android:endColor="#00FFFFFF" />
-                <corners android:radius="19dp" />
-            </shape>
-        </item>
-        </layer-list>
-    </item>
-    <item >
-        <layer-list>
-        <item>
-            <shape>
-                <gradient android:angle="270" android:startColor="#40FFFFFF" android:endColor="#12FFFFFF" />
-                <stroke android:width="1dp" android:color="#59FFFFFF" />
-                <corners android:radius="22dp" />
-            </shape>
-        </item>
-        <item android:gravity="top" android:height="14dp" android:top="2dp" android:left="10dp" android:right="10dp">
-            <shape>
-                <gradient android:angle="270" android:startColor="#4DFFFFFF" android:endColor="#00FFFFFF" />
-                <corners android:radius="19dp" />
-            </shape>
-        </item>
-        </layer-list>
-    </item>
+    <item android:state_focused="true"><shape><solid android:color="#59FFFFFF" /><corners android:radius="22dp" /></shape></item>
+    <item android:state_activated="true"><shape><solid android:color="#40FFFFFF" /><corners android:radius="22dp" /></shape></item>
+    <item><shape><solid android:color="#14FFFFFF" /><corners android:radius="22dp" /></shape></item>
 </selector>
