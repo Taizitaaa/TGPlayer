@@ -29,11 +29,25 @@ class LiveChannelAdapter(
         val progress: ProgressBar = v.findViewById(R.id.chProgress)
     }
 
+    private var rv: RecyclerView? = null
+
+    override fun onAttachedToRecyclerView(recyclerView: RecyclerView) { rv = recyclerView }
+    override fun onDetachedFromRecyclerView(recyclerView: RecyclerView) { if (rv === recyclerView) rv = null }
+
+    /** notifyItemChanged durante layout/scroll derruba o app (IllegalStateException): adia se preciso. */
+    private fun safeNotify(position: Int) {
+        if (position < 0 || position >= items.size) return
+        val r = rv
+        if (r != null && r.isComputingLayout) {
+            r.post { if (position < items.size) notifyItemChanged(position) }
+        } else notifyItemChanged(position)
+    }
+
     var selected = -1
         set(v) {
             val old = field; field = v
-            if (old >= 0) notifyItemChanged(old)
-            if (v >= 0) notifyItemChanged(v)
+            if (old >= 0) safeNotify(old)
+            if (v >= 0) safeNotify(v)
         }
 
     private val now = HashMap<Int, EpgNow?>()
@@ -43,7 +57,7 @@ class LiveChannelAdapter(
 
     fun setNow(position: Int, e: EpgNow?) {
         now[position] = e
-        notifyItemChanged(position)
+        safeNotify(position)
     }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
@@ -75,7 +89,7 @@ class LiveChannelAdapter(
             h.progress.visibility = View.VISIBLE
         } else h.progress.visibility = View.INVISIBLE
 
-        if (!now.containsKey(position) && requested.add(position)) onNeedNow(position)
+        if (!now.containsKey(position) && requested.add(position)) h.itemView.post { onNeedNow(position) }
     }
 
     override fun getItemCount() = items.size

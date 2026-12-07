@@ -210,18 +210,46 @@ class XtreamApi(
             group(items, cats, RowStyle.POSTER)
     }
 
-    /** Sinopse, gênero, ano e nota de um filme (get_vod_info). */
-    suspend fun vodInfo(vodId: String): VodInfo? {
-        val info = getObject(url("get_vod_info", "&vod_id=$vodId")).optJSONObject("info") ?: return null
-        val rating = info.str("rating").takeIf { it.isNotBlank() && it != "0" && it != "0.0" }
-        val year = info.str("releasedate").take(4).takeIf { it.length == 4 && it.all(Char::isDigit) }
-            ?: info.str("year").takeIf { it.isNotBlank() }
+    /** Sinopse, elenco, classificação, duração etc. de um filme (get_vod_info). */
+    suspend fun vodInfo(vodId: String): VodInfo? =
+        getObject(url("get_vod_info", "&vod_id=$vodId")).optJSONObject("info")?.toVodInfo()
+
+    /** Os mesmos detalhes para uma série (get_series_info). */
+    suspend fun seriesInfo(seriesId: String): VodInfo? =
+        getObject(url("get_series_info", "&series_id=$seriesId")).optJSONObject("info")?.toVodInfo()
+
+    private fun JSONObject.firstStr(vararg keys: String) =
+        keys.asSequence().map { str(it) }.firstOrNull { it.isNotBlank() }.orEmpty()
+
+    private fun JSONObject.toVodInfo(): VodInfo {
+        val rating = str("rating").takeIf { it.isNotBlank() && it != "0" && it != "0.0" }
+        val year = firstStr("releasedate", "releaseDate", "release_date").take(4)
+            .takeIf { it.length == 4 && it.all(Char::isDigit) } ?: str("year")
+        val backdrop = optJSONArray("backdrop_path")?.optString(0).orEmpty().ifBlank { str("backdrop_path") }
         return VodInfo(
-            plot = info.str("plot").ifBlank { info.str("description") },
-            genre = info.str("genre"),
-            year = year.orEmpty(),
-            rating = rating.orEmpty()
+            plot = firstStr("plot", "description"),
+            genre = str("genre"),
+            year = year,
+            rating = rating.orEmpty(),
+            cast = firstStr("cast", "actors"),
+            director = str("director"),
+            duration = formatDuration(this),
+            ageRating = firstStr("mpaa_rating", "age", "age_rating"),
+            backdrop = backdrop
         )
+    }
+
+    /** Aceita "01:45:20", duration_secs ou minutos (runtime / episode_run_time) e devolve "1h 45min". */
+    private fun formatDuration(o: JSONObject): String {
+        var minutes = o.optLong("duration_secs", 0) / 60
+        if (minutes <= 0) {
+            val parts = o.str("duration").split(":").mapNotNull { it.trim().toLongOrNull() }
+            if (parts.size == 3) minutes = parts[0] * 60 + parts[1]
+            else if (parts.size == 2) minutes = parts[0]
+        }
+        if (minutes <= 0) minutes = (o.str("runtime").ifBlank { o.str("episode_run_time") }).toLongOrNull() ?: 0
+        if (minutes <= 0) return ""
+        return if (minutes >= 60) "${minutes / 60}h" + (if (minutes % 60 > 0) " ${minutes % 60}min" else "") else "${minutes}min"
     }
 
     /** Programação curta (agora e próximos) de um canal ao vivo. Os textos vêm em base64. */
@@ -295,7 +323,14 @@ fun normalizeServer(raw: String): String {
 }
 
 /** [epgId]: id do canal na grade (stream_id no Xtream, tvg-id na M3U); vazio = sem guia. */
-data class VodInfo(val plot: String, val genre: String, val year: String, val rating: String)
+data class VodInfo(
+    val plot: String, val genre: String, val year: String, val rating: String,
+    val cast: String = "",          // "Ator A, Ator B, ..."
+    val director: String = "",
+    val duration: String = "",      // já formatada: "1h 45min"
+    val ageRating: String = "",     // classificação indicativa: "L", "12", "16"...
+    val backdrop: String = ""       // imagem promocional horizontal, se houver
+)
 data class StreamRef(val url: String, val epgId: String = "")
 data class SeriesRef(val seriesId: String, val episodes: List<Episode> = emptyList())
 data class Episode(val season: Int, val number: Int, val title: String, val stream: StreamRef)

@@ -24,7 +24,7 @@ class RowsAdapter(
     // pool compartilhado entre todas as fileiras: views de pôster são reaproveitadas entre elas
     private val pool = RecyclerView.RecycledViewPool().apply { setMaxRecycledViews(0, 30) }
 
-    private val highlightColor = Color.parseColor("#C3CCD6")
+    private val highlightColor = Color.parseColor("#B3B3B3")
 
     class VH(v: View, val adapter: PosterAdapter) : RecyclerView.ViewHolder(v) {
         val title: TextView = v.findViewById(R.id.rowTitle)

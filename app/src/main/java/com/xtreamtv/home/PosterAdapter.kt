@@ -95,7 +95,7 @@ class PosterAdapter(
 
     private companion object {
         const val COLOR_FOCUSED = 0xFFFFFFFF.toInt()
-        const val COLOR_MUTED = 0xFF9AA7B6.toInt()
+        const val COLOR_MUTED = 0xFFB3B3B3.toInt()
 
         // compara só o que aparece na tela (comparar o payload inteiro seria caro)
         val DIFF = object : DiffUtil.ItemCallback<HomeItem>() {

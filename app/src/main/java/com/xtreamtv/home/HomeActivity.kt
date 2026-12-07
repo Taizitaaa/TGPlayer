@@ -199,8 +199,17 @@ class HomeActivity : AppCompatActivity() {
         return super.dispatchKeyEvent(event)
     }
 
+    /** Foto do perfil escolhido no botão do topo (quadrada). */
+    private fun updateProfileButton() {
+        val btn = findViewById<ImageView>(R.id.btnProfile)
+        val p = ProfileStore(this).current()
+        if (p != null) btn.setImageDrawable(AvatarDrawable.of(p, 18f))
+        else btn.setImageResource(R.drawable.ic_avatar)
+    }
+
     override fun onResume() {
         super.onResume()
+        updateProfileButton()
         val cfg = store.load()
         if (cfg == null) {
             // sem lista: não força a tela de lista; mostra um aviso e deixa a pessoa decidir
@@ -359,10 +368,12 @@ class HomeActivity : AppCompatActivity() {
         when (val p = item.payload) {
             is StreamRef -> {
                 PlaybackQueue.set(emptyList(), -1, repo)
-                play(item, p.url, 0L)
+                // filmes abrem a tela de detalhes; canais ao vivo continuam indo direto ao player
+                if (currentTab == 1) startActivity(DetailsActivity.intent(this, item, p.url))
+                else play(item, p.url, 0L)
             }
             is ResumeRef -> play(item, p.stream.url, p.positionMs)
-            is SeriesRef -> startActivity(EpisodesActivity.intent(this, item, p))
+            is SeriesRef -> startActivity(DetailsActivity.intent(this, item, seriesId = p.seriesId))
         }
     }
 

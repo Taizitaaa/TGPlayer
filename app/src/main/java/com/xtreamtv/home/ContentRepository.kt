@@ -72,6 +72,12 @@ class ContentRepository(private val ctx: Context, private val cfg: SourceConfig)
         return try { xtream.vodInfo(id) } catch (e: Exception) { null }
     }
 
+    /** Detalhes de uma série (só Xtream). */
+    suspend fun seriesInfo(ref: SeriesRef): VodInfo? {
+        if (cfg.type != SourceType.XTREAM) return null
+        return try { xtream.seriesInfo(ref.seriesId) } catch (e: Exception) { null }
+    }
+
     suspend fun rows(tab: Int): List<HomeRow> {
         rowsCache[tab]?.let { return it }
         // JSON, agrupamento e ordenação são pesados: nunca na thread principal

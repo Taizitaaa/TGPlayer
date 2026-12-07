@@ -4,7 +4,8 @@ import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
 
-data class Profile(val id: String, val name: String, val color: Int)
+/** avatar: semente do desenho (veja AvatarDrawable); -1 = só a inicial do nome sobre a cor. */
+data class Profile(val id: String, val name: String, val color: Int, val avatar: Int = -1)
 
 /** Perfis do aparelho (nome + cor). Cada perfil tem o próprio "Continuar assistindo". */
 class ProfileStore(private val ctx: Context) {
@@ -22,24 +23,24 @@ class ProfileStore(private val ctx: Context) {
         val arr = JSONArray(sp.getString("list", "[]"))
         return (0 until arr.length()).map {
             val o = arr.getJSONObject(it)
-            Profile(o.getString("id"), o.getString("name"), o.getInt("color"))
+            Profile(o.getString("id"), o.getString("name"), o.getInt("color"), o.optInt("avatar", -1))
         }
     }
 
     private fun save(list: List<Profile>) {
         val arr = JSONArray()
-        list.forEach { arr.put(JSONObject().put("id", it.id).put("name", it.name).put("color", it.color)) }
+        list.forEach { arr.put(JSONObject().put("id", it.id).put("name", it.name).put("color", it.color).put("avatar", it.avatar)) }
         sp.edit().putString("list", arr.toString()).apply()
     }
 
-    fun add(name: String, color: Int): Profile {
-        val p = Profile(System.currentTimeMillis().toString(), name.trim(), color)
+    fun add(name: String, color: Int, avatar: Int = -1): Profile {
+        val p = Profile(System.currentTimeMillis().toString(), name.trim(), color, avatar)
         save(all() + p)
         return p
     }
 
-    fun update(id: String, name: String, color: Int) =
-        save(all().map { if (it.id == id) it.copy(name = name.trim(), color = color) else it })
+    fun update(id: String, name: String, color: Int, avatar: Int = -1) =
+        save(all().map { if (it.id == id) it.copy(name = name.trim(), color = color, avatar = avatar) else it })
 
     fun delete(id: String) {
         save(all().filter { it.id != id })

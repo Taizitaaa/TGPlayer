@@ -1,13 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="pb_bg">#FF070B10</color>
-    <color name="pb_panel">#FF0E151D</color>
-    <color name="pb_ink">#FFF1F5F9</color>
-    <color name="pb_muted">#FF9AA7B6</color>
+    <!-- Fundo principal: base neutra que ocupa a maior parte da tela -->
+    <color name="pb_bg">#FF141414</color>
+    <!-- Superfícies elevadas (camadas): #181818 -> #262626 -->
+    <color name="pb_panel">#FF181818</color>
+    <color name="pb_surface">#FF262626</color>
+    <!-- Tipografia: títulos em branco, textos secundários em cinza claro -->
+    <color name="pb_ink">#FFFFFFFF</color>
+    <color name="pb_muted">#FFB3B3B3</color>
     <color name="pb_accent">#FF4FB3D9</color>
     <color name="pb_accent_deep">#FF2B7EA6</color>
     <color name="pb_gold">#FFF2B83D</color>
     <color name="pb_lime">#FFB6E24A</color>
-    <color name="pb_pill">#9E0E151D</color>
-    <color name="pb_pill_stroke">#597896AF</color>
+    <color name="pb_pill">#9E181818</color>
+    <color name="pb_pill_stroke">#59808080</color>
 </resources>

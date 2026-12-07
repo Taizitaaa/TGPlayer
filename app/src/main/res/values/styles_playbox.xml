@@ -65,7 +65,7 @@
         <item name="android:paddingEnd">12dp</item>
         <item name="android:singleLine">true</item>
         <item name="android:textColor">@color/pb_ink</item>
-        <item name="android:textColorHint">#FF6B7385</item>
+        <item name="android:textColorHint">#FF808080</item>
         <item name="android:textSize">13sp</item>
     </style>
     <style name="PbButton">

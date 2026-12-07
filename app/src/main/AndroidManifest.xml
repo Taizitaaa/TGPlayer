@@ -53,6 +53,11 @@
             android:windowSoftInputMode="adjustResize" />
 
         <activity
+            android:name=".home.DetailsActivity"
+            android:exported="false"
+            android:screenOrientation="landscape" />
+
+        <activity
             android:name=".home.EpisodesActivity"
             android:exported="false"
             android:screenOrientation="landscape" />

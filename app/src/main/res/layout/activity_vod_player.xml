@@ -238,7 +238,7 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_gravity="center"
-        android:background="#CC0E151D"
+        android:background="#CC181818"
         android:padding="16dp"
         android:textColor="#FFFFFFFF"
         android:textSize="14sp"

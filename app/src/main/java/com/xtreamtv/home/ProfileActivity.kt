@@ -14,6 +14,7 @@ import android.view.ViewGroup
 import android.view.animation.DecelerateInterpolator
 import android.view.animation.OvershootInterpolator
 import android.widget.EditText
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
@@ -137,48 +138,79 @@ class ProfileActivity : AppCompatActivity() {
         finish()
     }
 
-    /** Cria (existing == null) ou edita um perfil. */
+    /** Cria (existing == null) ou edita um perfil: foto (sorteada), nome minimalista. */
     private fun showEditor(existing: Profile?) {
         val dp = resources.displayMetrics.density
         fun px(v: Int) = (v * dp).toInt()
+        val view = layoutInflater.inflate(R.layout.dialog_profile_editor, null)
+        val preview = view.findViewById<ImageView>(R.id.edPreview)
+        val name = view.findViewById<EditText>(R.id.edName)
+        val row1 = view.findViewById<LinearLayout>(R.id.edRow1)
+        val row2 = view.findViewById<LinearLayout>(R.id.edRow2)
+        val accent = ContextCompat.getColor(this, R.color.pb_accent)
 
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(px(22), px(8), px(22), 0)
-        }
-        val name = EditText(this).apply {
-            hint = "Nome do perfil"
-            setText(existing?.name.orEmpty())
-            setSingleLine()
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS
-            filters = arrayOf(InputFilter.LengthFilter(16))
-        }
-        root.addView(name)
+        val color = existing?.color ?: ProfileStore.COLORS[store.all().size % ProfileStore.COLORS.size]
+        val rnd = java.util.Random()
+        val seeds = IntArray(8) { AvatarDrawable.randomSeed(rnd) }
+        if (existing != null && existing.avatar >= 0) seeds[0] = existing.avatar
+        var chosen = existing?.avatar ?: seeds[0]          // -1 = só a inicial
+        existing?.name?.let { name.setText(it) }
 
-        var color = existing?.color ?: ProfileStore.COLORS[store.all().size % ProfileStore.COLORS.size]
-        val swatches = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        val dots = mutableListOf<GradientDrawable>()
-        fun mark() = dots.forEachIndexed { i, d ->
-            d.setStroke(if (ProfileStore.COLORS[i] == color) px(3) else 0, Color.WHITE)
+        fun letter() = name.text.toString().trim().firstOrNull()?.uppercase() ?: "?"
+        fun drawableFor(seed: Int) = AvatarDrawable(seed, letter(), color, 14f)
+
+        // tiles: [inicial] + 8 sorteados + [sortear]
+        val tiles = mutableListOf<ImageView>()      // índice 0 = inicial, 1..8 = sorteados
+        val tileSeed = IntArray(9)
+        fun refreshRings() {
+            tiles.forEachIndexed { i, v ->
+                val d = v.drawable as AvatarDrawable
+                d.ring = tileSeed[i] == chosen
+                d.ringColor = accent
+            }
+            preview.setImageDrawable(drawableFor(chosen))
         }
-        ProfileStore.COLORS.forEach { c ->
-            val d = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(c) }
-            dots += d
-            swatches.addView(View(this).apply {
-                layoutParams = LinearLayout.LayoutParams(px(28), px(28)).apply { marginEnd = px(8); topMargin = px(16) }
-                background = d
-                isFocusable = true
-                isClickable = true
-                setOnClickListener { color = c; mark() }
-                setOnFocusChangeListener { _, f -> if (f) { color = c; mark() } }
-            })
+        fun fillTiles() {
+            tileSeed[0] = -1
+            for (i in 1..8) tileSeed[i] = seeds[i - 1]
+            tiles.forEachIndexed { i, v -> v.setImageDrawable(drawableFor(tileSeed[i])) }
+            refreshRings()
         }
-        root.addView(swatches)
-        mark()
+        fun tile(): ImageView = ImageView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(px(40), px(40)).apply { marginEnd = px(8) }
+            scaleType = ImageView.ScaleType.FIT_XY
+            isFocusable = true; isClickable = true
+        }
+        for (i in 0..8) {
+            val v = tile(); tiles += v
+            (if (i < 5) row1 else row2).addView(v)
+            v.setOnClickListener { chosen = tileSeed[i]; refreshRings() }
+        }
+        // sortear outras fotos
+        row2.addView(TextView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(px(40), px(40))
+            gravity = android.view.Gravity.CENTER
+            text = "\u21BB"; textSize = 20f; setTextColor(Color.WHITE)
+            background = ContextCompat.getDrawable(this@ProfileActivity, R.drawable.bg_input)
+            contentDescription = "Sortear outras fotos"
+            isFocusable = true; isClickable = true
+            setOnClickListener {
+                for (i in seeds.indices) seeds[i] = AvatarDrawable.randomSeed(rnd)
+                chosen = seeds[0]
+                fillTiles()
+            }
+        })
+        fillTiles()
+        name.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) {}
+            override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) {}
+            override fun afterTextChanged(s: android.text.Editable?) {
+                tiles[0].setImageDrawable(drawableFor(-1)); refreshRings()
+            }
+        })
 
         val b = AlertDialog.Builder(this)
-            .setTitle(if (existing == null) "Novo perfil" else "Editar perfil")
-            .setView(root)
+            .setView(view)
             .setPositiveButton("Salvar", null)
             .setNegativeButton("Cancelar", null)
         if (existing != null) b.setNeutralButton("Excluir") { _, _ -> confirmDelete(existing) }
@@ -187,7 +219,7 @@ class ProfileActivity : AppCompatActivity() {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                 val n = name.text.toString().trim()
                 if (n.isEmpty()) { name.error = "Digite um nome"; return@setOnClickListener }
-                if (existing == null) store.add(n, color) else store.update(existing.id, n, color)
+                if (existing == null) store.add(n, color, chosen) else store.update(existing.id, n, color, chosen)
                 dialog.dismiss()
                 refresh()
             }
@@ -221,6 +253,7 @@ private class ProfileAdapter(
     class VH(v: View) : RecyclerView.ViewHolder(v) {
         val box: View = v.findViewById(R.id.avatarBox)
         val initial: TextView = v.findViewById(R.id.avatarInitial)
+        val image: ImageView = v.findViewById(R.id.avatarImage)
         val name: TextView = v.findViewById(R.id.profileName)
     }
 
@@ -233,24 +266,26 @@ private class ProfileAdapter(
         val dp = h.itemView.resources.displayMetrics.density
         val p = profiles.getOrNull(position)
 
-        fun shape(focused: Boolean) = GradientDrawable().apply {
+        // só o "+ Novo perfil" usa a caixa com borda; os perfis usam o desenho da foto
+        fun addShape(focused: Boolean) = GradientDrawable().apply {
             cornerRadius = 8 * dp
-            if (p != null) setColor(p.color) else setColor(0x00000000)
-            when {
-                focused -> setStroke((3 * dp).toInt(), Color.WHITE)
-                p == null -> setStroke((2 * dp).toInt(), 0xFF6B7385.toInt())
-            }
+            setColor(0x00000000)
+            setStroke((if (focused) 3 else 2).times(dp).toInt(), if (focused) Color.WHITE else 0xFF808080.toInt())
         }
 
-        h.initial.text = p?.name?.firstOrNull()?.uppercase() ?: "+"
-        h.initial.textSize = if (p == null) 30f else 24f
+        val art = p?.let { AvatarDrawable.of(it, 14f) }
+        h.image.visibility = if (art != null) View.VISIBLE else View.GONE
+        h.image.setImageDrawable(art)
+        h.initial.visibility = if (art != null) View.GONE else View.VISIBLE
+        h.initial.text = "+"
+        h.initial.textSize = 30f
         h.name.text = p?.name ?: "Novo perfil"
-        h.box.background = shape(false)
+        h.box.background = if (art == null) addShape(false) else null
 
         h.box.setOnClickListener { if (p != null) onPick(p) else onAdd() }
         h.box.setOnLongClickListener { p?.let { onEdit(it) }; p != null }
         h.box.setOnFocusChangeListener { _, focused ->
-            h.box.background = shape(focused)
+            if (art != null) art.ring = focused else h.box.background = addShape(focused)
             h.name.visibility = if (focused) View.VISIBLE else View.INVISIBLE
             val s = if (focused) 1.45f else 1f
             h.box.animate().scaleX(s).scaleY(s).setDuration(150).start()

@@ -237,7 +237,7 @@ class SourceActivity : AppCompatActivity() {
     private fun status(msg: String, error: Boolean) = runOnUiThread {
         find<TextView>(R.id.txtStatus).apply {
             text = msg
-            setTextColor(if (error) 0xFFFF7B7B.toInt() else 0xFF9AA7B6.toInt())
+            setTextColor(if (error) 0xFFFF7B7B.toInt() else 0xFFB3B3B3.toInt())
         }
     }
 }
