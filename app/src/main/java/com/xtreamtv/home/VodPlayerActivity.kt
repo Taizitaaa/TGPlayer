@@ -226,7 +226,6 @@ class VodPlayerActivity : AppCompatActivity() {
             .setPreferredAudioLanguage("pt")
             .setPreferredTextLanguage("pt")
             .setMaxAudioChannelCount(if (prefs.surround && !forcedStereo) Int.MAX_VALUE else 2)
-            .setConstrainAudioChannelCountToDeviceCapabilities(true)   // só escolhe o que a TV/receptor aceita
             .setMaxVideoSize(Int.MAX_VALUE, Int.MAX_VALUE)             // sem limite: 4K inteiro
             .setForceHighestSupportedBitrate(false)
             .build()
@@ -280,8 +279,8 @@ class VodPlayerActivity : AppCompatActivity() {
     }
 
     private fun configureFrameRate(p: ExoPlayer) {
-        p.videoChangeFrameRateStrategy = if (prefs.frameRateMatch)
-            C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_ONLY_IF_SEAMLESS else C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF
+        p.setVideoChangeFrameRateStrategy(if (prefs.frameRateMatch)
+            C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_ONLY_IF_SEAMLESS else C.VIDEO_CHANGE_FRAME_RATE_STRATEGY_OFF)
     }
 
     /** Opcional: pede à TV o modo de tela cuja taxa é a do filme (ex.: 24 fps -> 24/48/72 Hz). */

@@ -287,7 +287,7 @@ class HomeActivity : AppCompatActivity() {
                 throw e
             } catch (e: OutOfMemoryError) {
                 Toast.makeText(this@HomeActivity, "Lista grande demais para a memória deste aparelho.", Toast.LENGTH_LONG).show()
-                emptyList<HomeRow>() to emptyList()
+                emptyList<HomeRow>() to emptyList<HomeRow>()
             }
             findViewById<View>(R.id.loading).visibility = View.GONE
             if (currentTab != HOME) return@launch
@@ -309,7 +309,7 @@ class HomeActivity : AppCompatActivity() {
             val m = movies.firstOrNull()?.items.orEmpty().take(HERO_COUNT)
             val s = series.firstOrNull()?.items.orEmpty().take(HERO_COUNT)
             val mix = ArrayList<HomeItem>()
-            for (k in 0 until maxOf(m.size, s.size)) { m.getOrNull(k)?.let(mix::add); s.getOrNull(k)?.let(mix::add) }
+            for (k in 0 until maxOf(m.size, s.size)) { m.getOrNull(k)?.let { x -> mix.add(x) }; s.getOrNull(k)?.let { x -> mix.add(x) } }
             setHero(mix.filter { !it.imageUrl.isNullOrBlank() }.ifEmpty { mix }.take(HERO_COUNT * 2))
             fadeIn(heroBox)
             r.prefetch(0)
@@ -325,7 +325,7 @@ class HomeActivity : AppCompatActivity() {
         series.firstOrNull()?.let { out += if (xtream) it.copy(title = "Séries", highlight = "adicionadas recentemente") else it }
         val mo = movies.drop(1).take(3)
         val se = series.drop(1).take(3)
-        for (k in 0 until maxOf(mo.size, se.size)) { mo.getOrNull(k)?.let(out::add); se.getOrNull(k)?.let(out::add) }
+        for (k in 0 until maxOf(mo.size, se.size)) { mo.getOrNull(k)?.let { x -> out.add(x) }; se.getOrNull(k)?.let { x -> out.add(x) } }
         return out
     }
 
