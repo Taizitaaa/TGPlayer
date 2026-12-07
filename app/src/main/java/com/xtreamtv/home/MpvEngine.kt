@@ -82,7 +82,7 @@ class MpvEngine(
 
     private fun initCore(): Boolean {
         return try {
-            val m = MPVLib.create(ctx.applicationContext)
+            val m = MPVLib.create(ctx.applicationContext) ?: error("libmpv não iniciou")
             mpv = m
             m.setOptionString("vo", "gpu")
             m.setOptionString("gpu-context", "android")
