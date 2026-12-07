@@ -25,6 +25,28 @@ class WatchHistory(ctx: Context) {
         sp.edit().putString("tab$tab", JSONArray(list.take(20)).toString()).apply()
     }
 
+    /** Guarda o que foi aberto por último no player (vale também para Ao Vivo, que não tem duração). */
+    fun saveLast(tab: Int, item: HomeItem, url: String) {
+        sp.edit().putString("last", JSONObject().apply {
+            put("tab", tab); put("title", item.title); put("sub", item.subtitle)
+            put("img", item.imageUrl ?: ""); put("series", item.isSeries); put("url", url)
+        }.toString()).apply()
+    }
+
+    /** Último item reproduzido neste perfil, com a posição salva (se houver); null se nunca assistiu. */
+    fun last(): LastPlay? {
+        val o = runCatching { JSONObject(sp.getString("last", null) ?: return null) }.getOrNull() ?: return null
+        val url = o.optString("url")
+        if (url.isBlank()) return null
+        val tab = o.optInt("tab")
+        val pos = load(tab).firstOrNull { it.getString("id") == url }?.optLong("pos", 0L) ?: 0L
+        return LastPlay(
+            tab, HomeItem(id = url, title = o.optString("title"), subtitle = o.optString("sub"),
+                imageUrl = o.optString("img").ifBlank { null }, isSeries = o.optBoolean("series")),
+            url, pos
+        )
+    }
+
     private fun load(tab: Int): List<JSONObject> {
         val arr = JSONArray(sp.getString("tab$tab", "[]"))
         return (0 until arr.length()).map { arr.getJSONObject(it) }
@@ -44,3 +66,5 @@ class WatchHistory(ctx: Context) {
 }
 
 data class ResumeRef(val stream: StreamRef, val positionMs: Long)
+
+data class LastPlay(val tab: Int, val item: HomeItem, val url: String, val positionMs: Long)

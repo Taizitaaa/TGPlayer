@@ -1,23 +1,33 @@
 <?xml version="1.0" encoding="utf-8"?>
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+<ScrollView
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/pb_bg"
+    android:layout_marginStart="56dp"
+    android:background="#CC070B10"
     android:fillViewport="true">
 
     <LinearLayout
         android:layout_width="520dp"
         android:layout_height="wrap_content"
         android:layout_gravity="center_horizontal"
+        android:layout_marginTop="20dp"
+        android:layout_marginBottom="20dp"
+        android:background="@drawable/bg_cat_panel"
         android:orientation="vertical"
-        android:paddingTop="28dp"
-        android:paddingBottom="28dp">
+        android:paddingStart="26dp"
+        android:paddingTop="24dp"
+        android:paddingEnd="26dp"
+        android:paddingBottom="24dp">
 
         <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:text="xtreamtv" android:textColor="@color/pb_ink"
             android:textSize="22sp" android:textStyle="bold" />
         <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:layout_marginTop="4dp" android:text="Entre com a sua lista"
+            android:layout_marginTop="4dp" android:text="Adicionar lista"
             android:textColor="@color/pb_muted" android:textSize="13sp" />
 
         <!-- tipo de lista -->
@@ -97,3 +107,4 @@
             android:textColor="@color/pb_muted" android:textSize="12sp" />
     </LinearLayout>
 </ScrollView>
+</FrameLayout>

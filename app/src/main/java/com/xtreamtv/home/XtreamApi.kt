@@ -19,7 +19,9 @@ class XtreamApi(
     private val user: String,
     private val pass: String,
     private val http: OkHttpClient = OkHttpClient(),
-    private val hls: Boolean = true
+    private val hls: Boolean = true,
+    /** Se informado, as listas grandes (canais/filmes/séries) ficam em cache em disco por [CACHE_TTL_MS]. */
+    private val cacheDir: java.io.File? = null
 ) {
     /** Servidor em uso. Pode virar a versão http/https que funcionou (veja [authenticate]). */
     private var base: String = server.trimEnd('/')
@@ -80,8 +82,26 @@ class XtreamApi(
 
     private fun looksLikeHtml(body: String) = body.trimStart().startsWith("<")
 
+    private fun cacheFile(u: String): java.io.File? {
+        val dir = cacheDir ?: return null
+        val key = java.security.MessageDigest.getInstance("SHA-256").digest(u.toByteArray())
+            .joinToString("") { "%02x".format(it) }.take(32)
+        return java.io.File(dir, "xtream_$key.json")
+    }
+
     private suspend fun getArray(u: String): JSONArray {
+        val cf = cacheFile(u)
+        val cached = withContext(Dispatchers.IO) {
+            cf?.takeIf { it.isFile && System.currentTimeMillis() - it.lastModified() < CACHE_TTL_MS }
+                ?.let { runCatching { it.readText() }.getOrNull() }
+        }
+        if (cached != null && cached.trimStart().startsWith("[")) {
+            runCatching { return JSONArray(cached) }     // cache corrompido: cai para a rede
+        }
         val body = fetch(u)
+        if (cf != null && body.trimStart().startsWith("[")) {
+            withContext(Dispatchers.IO) { runCatching { cf.writeText(body) } }
+        }
         // alguns painéis devolvem {} ou texto quando a lista está vazia
         return if (body.trimStart().startsWith("[")) JSONArray(body) else JSONArray()
     }
@@ -216,6 +236,8 @@ class XtreamApi(
             HomeRow(cats[cid].orEmpty().ifBlank { "Outros" }, "", style, list)
         }.sortedBy { it.title }
 }
+
+private const val CACHE_TTL_MS = 30 * 60 * 1000L
 
 /** Utilitários de endereço e User-Agents de reserva. */
 private val UA_FALLBACKS = listOf(

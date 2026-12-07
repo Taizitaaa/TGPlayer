@@ -6,4 +6,11 @@
         <item name="colorAccent">@color/pb_accent</item>
         <item name="android:textColorPrimary">@color/pb_ink</item>
     </style>
+    <!-- Painel flutuante: a Home e a barra de ícones continuam visíveis por trás -->
+    <style name="Theme.XtreamTV.Panel" parent="Theme.XtreamTV">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
 </resources>

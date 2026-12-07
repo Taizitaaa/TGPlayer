@@ -10,19 +10,32 @@ import okhttp3.Request
 /** Entrega as fileiras de cada aba, venha a lista de Xtream, link M3U ou arquivo M3U. */
 class ContentRepository(private val ctx: Context, private val cfg: SourceConfig) {
 
+    // catálogo por aba, em memória: voltar do player ou trocar de aba não refaz rede nem parsing
+    private val rowsCache = HashMap<Int, List<HomeRow>>()
+    fun isCached(tab: Int) = rowsCache.containsKey(tab)
+
     private val http = OkHttpClient.Builder().addInterceptor { chain ->
         val ua = cfg.userAgent.ifBlank { "Mozilla/5.0" }
         val req = chain.request()
         chain.proceed(if (req.header("User-Agent") != null) req else req.newBuilder().header("User-Agent", ua).build())
     }.build()
 
-    private val xtream by lazy { XtreamApi(cfg.server, cfg.user, cfg.pass, http, hls = cfg.useHls) }
+    private val xtream by lazy {
+        XtreamApi(cfg.server, cfg.user, cfg.pass, http, hls = cfg.useHls, cacheDir = ctx.cacheDir)
+    }
     private var m3u: List<M3uEntry>? = null
 
-    suspend fun rows(tab: Int): List<HomeRow> =
-        if (cfg.type == SourceType.XTREAM) when (tab) {
-            0 -> xtream.liveRows(); 1 -> xtream.movieRows(); else -> xtream.seriesRows()
-        } else m3uRows(tab)
+    suspend fun rows(tab: Int): List<HomeRow> {
+        rowsCache[tab]?.let { return it }
+        // JSON, agrupamento e ordenação são pesados: nunca na thread principal
+        val result = withContext(Dispatchers.Default) {
+            if (cfg.type == SourceType.XTREAM) when (tab) {
+                0 -> xtream.liveRows(); 1 -> xtream.movieRows(); else -> xtream.seriesRows()
+            } else m3uRows(tab)
+        }
+        rowsCache[tab] = result
+        return result
+    }
 
     suspend fun episodes(ref: SeriesRef): List<Episode> = when {
         ref.episodes.isNotEmpty() -> ref.episodes
@@ -39,16 +52,20 @@ class ContentRepository(private val ctx: Context, private val cfg: SourceConfig)
     // ---------- M3U ----------
     private suspend fun loadM3u(): List<M3uEntry> {
         m3u?.let { return it }
-        val text = withContext(Dispatchers.IO) {
+        // lê e interpreta linha a linha (sem carregar a lista inteira como um String gigante)
+        val entries = withContext(Dispatchers.IO) {
             if (cfg.type == SourceType.M3U_FILE) {
                 ctx.contentResolver.openInputStream(Uri.parse(cfg.m3uFileUri))!!
-                    .bufferedReader().use { it.readText() }
+                    .bufferedReader().use { M3uParser.parse(it.lineSequence()) }
             } else {
-                http.newCall(Request.Builder().url(cfg.m3uUrl).build()).execute()
-                    .use { it.body?.string().orEmpty() }
+                http.newCall(Request.Builder().url(cfg.m3uUrl).build()).execute().use { r ->
+                    val src = r.body?.source() ?: return@use emptyList()
+                    generateSequence { src.readUtf8Line() }.let { M3uParser.parse(it) }
+                }
             }
         }
-        return M3uParser.parse(text).also { m3u = it }
+        m3u = entries
+        return entries
     }
 
     private suspend fun m3uRows(tab: Int): List<HomeRow> {

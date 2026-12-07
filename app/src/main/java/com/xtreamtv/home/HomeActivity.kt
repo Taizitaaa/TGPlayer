@@ -3,6 +3,8 @@ package com.xtreamtv.home
 import android.content.Intent
 import android.graphics.Rect
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.View
 import android.widget.ImageView
 import android.widget.TextView
@@ -32,13 +34,27 @@ class HomeActivity : AppCompatActivity() {
     private var rows: List<HomeRow> = emptyList()
     private var catAdapter: CategoryAdapter? = null
     private var catIndex = 0      // 0 = Todos; n = rows[n-1]
-    private lateinit var tabs: List<TextView>
+    private lateinit var tabs: List<View>
     private lateinit var store: SourceStore
     private lateinit var history: WatchHistory
     private var repo: ContentRepository? = null
     private var loadedCfg: SourceConfig? = null
     private var loadedProfile: String? = null
     private var currentTab = -1   // 0 Ao Vivo, 1 Filmes, 2 Séries
+    private lateinit var rowsAdapter: RowsAdapter
+    private lateinit var gridAdapter: PosterAdapter
+    private val uiHandler = Handler(Looper.getMainLooper())
+    private var pendingFocus: HomeItem? = null
+    private var shownFocus: HomeItem? = null
+    private val applyFocus = Runnable {
+        val item = pendingFocus ?: return@Runnable
+        if (item === shownFocus) return@Runnable
+        shownFocus = item
+        findViewById<TextView>(R.id.txtGenres).text = item.subtitle
+        findViewById<TextView>(R.id.txtTitle).text = item.title
+        findViewById<TextView>(R.id.txtDesc).text = item.description
+        findViewById<ImageView>(R.id.backdrop).load(item.imageUrl) { crossfade(200) }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -48,13 +64,21 @@ class HomeActivity : AppCompatActivity() {
         history = WatchHistory(this)
         rowsList = findViewById(R.id.rowsList)
         rowsList.layoutManager = LinearLayoutManager(this)
+        rowsList.setHasFixedSize(true)
+        rowsList.setItemViewCacheSize(3)
 
         catList = findViewById(R.id.catList)
         catList.layoutManager = LinearLayoutManager(this)
+        catList.setHasFixedSize(true)
         (catList.itemAnimator as? SimpleItemAnimator)?.supportsChangeAnimations = false
 
         gridList = findViewById(R.id.gridList)
         gridList.layoutManager = GridLayoutManager(this, 6)
+        gridList.setHasFixedSize(true)
+        gridList.setItemViewCacheSize(12)
+        gridList.recycledViewPool.setMaxRecycledViews(0, 36)
+        gridAdapter = PosterAdapter(RowStyle.POSTER, ::onItemFocused, ::onItemClicked)
+        gridList.adapter = gridAdapter
         val gap = (22 * resources.displayMetrics.density).toInt()
         gridList.addItemDecoration(object : RecyclerView.ItemDecoration() {
             override fun getItemOffsets(outRect: Rect, view: View, parent: RecyclerView, state: RecyclerView.State) {
@@ -62,10 +86,15 @@ class HomeActivity : AppCompatActivity() {
             }
         })
 
-        tabs = listOf(R.id.tabLive, R.id.tabMovies, R.id.tabSeries).map { findViewById<TextView>(it) }
+        tabs = listOf(R.id.tabLive, R.id.tabMovies, R.id.tabSeries).map { findViewById<View>(it) }
         tabs.forEachIndexed { i, t ->
             t.setOnClickListener { selectTab(i) }
             t.setOnFocusChangeListener { _, focused -> if (focused) selectTab(i) }
+        }
+
+        // Início: volta para Canais, categoria "Todos"
+        findViewById<View>(R.id.btnHome).setOnClickListener {
+            if (currentTab != 0) selectTab(0) else selectCategory(0)
         }
 
         findViewById<TextView>(R.id.txtDate).text =
@@ -114,10 +143,12 @@ class HomeActivity : AppCompatActivity() {
 
     private fun loadRows(tab: Int) {
         val r = repo ?: return
-        findViewById<View>(R.id.loading).visibility = View.VISIBLE
+        // só mostra o "carregando" se ainda não há nada em cache para esta aba
+        if (!r.isCached(tab)) findViewById<View>(R.id.loading).visibility = View.VISIBLE
         lifecycleScope.launch {
             val rows = try {
-                listOfNotNull(history.row(tab)) + r.rows(tab)
+                val catalog = r.rows(tab)                       // roda fora da thread principal
+                listOfNotNull(history.row(tab)) + catalog
             } catch (e: Exception) {
                 Toast.makeText(this@HomeActivity, "Erro ao carregar: ${e.message}", Toast.LENGTH_LONG).show()
                 emptyList()
@@ -134,7 +165,8 @@ class HomeActivity : AppCompatActivity() {
 
     private fun showRows(rows: List<HomeRow>) {
         this.rows = rows
-        rowsList.adapter = RowsAdapter(rows, ::onItemFocused, ::onItemClicked)
+        rowsAdapter = RowsAdapter(rows, ::onItemFocused, ::onItemClicked)
+        rowsList.adapter = rowsAdapter
 
         val cats = if (rows.isEmpty()) emptyList() else
             listOf("Todos" to rows.sumOf { it.items.size }) +
@@ -167,19 +199,24 @@ class HomeActivity : AppCompatActivity() {
             rows.firstOrNull()?.items?.firstOrNull()?.let(::onItemFocused)
         } else {
             val row = rows.getOrNull(catIndex - 1) ?: return
-            gridList.adapter = PosterAdapter(RowStyle.POSTER, row.items, ::onItemFocused, ::onItemClicked)
-            gridList.scrollToPosition(0)
+            // reaproveita o mesmo adapter: DiffUtil só troca o que mudou
+            gridAdapter.submitList(row.items) { gridList.scrollToPosition(0) }
             rowsList.visibility = View.GONE
             gridList.visibility = View.VISIBLE
             row.items.firstOrNull()?.let(::onItemFocused)
         }
     }
 
+    /** Com o controle remoto o foco passa por muitos itens rápido; só atualiza o painel quando para. */
     private fun onItemFocused(item: HomeItem) {
-        findViewById<TextView>(R.id.txtGenres).text = item.subtitle
-        findViewById<TextView>(R.id.txtTitle).text = item.title
-        findViewById<TextView>(R.id.txtDesc).text = item.description
-        findViewById<ImageView>(R.id.backdrop).load(item.imageUrl) { crossfade(300) }
+        pendingFocus = item
+        uiHandler.removeCallbacks(applyFocus)
+        uiHandler.postDelayed(applyFocus, 120)
+    }
+
+    override fun onDestroy() {
+        uiHandler.removeCallbacks(applyFocus)
+        super.onDestroy()
     }
 
     private fun onItemClicked(item: HomeItem) {
@@ -197,6 +234,7 @@ class HomeActivity : AppCompatActivity() {
     override fun onRestart() {
         super.onRestart()
         // volta do player: atualiza a fileira "Continuar assistindo"
+        // o catálogo fica em cache no repositório; só o histórico é lido de novo
         if (currentTab >= 0) loadRows(currentTab)
     }
 }

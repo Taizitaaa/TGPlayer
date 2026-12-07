@@ -79,6 +79,7 @@ class VodPlayerActivity : AppCompatActivity() {
             imageUrl = intent.getStringExtra(EXTRA_IMAGE),
             isSeries = intent.getBooleanExtra(EXTRA_SERIES, false)
         )
+        if (url.isNotBlank()) history.saveLast(tab, item, url)
         playerView = findViewById(R.id.player)
         // Ao Vivo não tem barra de busca
         playerView.useController = tab != 0

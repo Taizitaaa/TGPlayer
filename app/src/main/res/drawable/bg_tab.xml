@@ -1,18 +1,39 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- activated = tab atual; focused = cursor do controle remoto -->
+<!-- Liquid glass nas abas da tela de entrada -->
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:state_focused="true">
-        <shape>
-            <solid android:color="#00000000" />
-            <stroke android:width="2dp" android:color="#FFFFFFFF" />
-            <corners android:radius="20dp" />
-        </shape>
+        <layer-list>
+        <item>
+            <shape>
+                <gradient android:angle="270" android:startColor="#73FFFFFF" android:endColor="#2EFFFFFF" />
+                <stroke android:width="2dp" android:color="#FFFFFFFF" />
+                <corners android:radius="20dp" />
+            </shape>
+        </item>
+        <item android:gravity="top" android:height="13dp" android:top="2dp" android:left="10dp" android:right="10dp">
+            <shape>
+                <gradient android:angle="270" android:startColor="#8CFFFFFF" android:endColor="#00FFFFFF" />
+                <corners android:radius="17dp" />
+            </shape>
+        </item>
+        </layer-list>
     </item>
     <item android:state_activated="true">
-        <shape>
-            <gradient android:angle="270" android:startColor="#FF5DB9DC" android:endColor="@color/pb_accent_deep" />
-            <corners android:radius="20dp" />
-        </shape>
+        <layer-list>
+        <item>
+            <shape>
+                <gradient android:angle="270" android:startColor="#8A8FD6F2" android:endColor="#404FB3D9" />
+                <stroke android:width="1.5dp" android:color="#B3FFFFFF" />
+                <corners android:radius="20dp" />
+            </shape>
+        </item>
+        <item android:gravity="top" android:height="13dp" android:top="2dp" android:left="10dp" android:right="10dp">
+            <shape>
+                <gradient android:angle="270" android:startColor="#73FFFFFF" android:endColor="#00FFFFFF" />
+                <corners android:radius="17dp" />
+            </shape>
+        </item>
+        </layer-list>
     </item>
     <item>
         <shape>

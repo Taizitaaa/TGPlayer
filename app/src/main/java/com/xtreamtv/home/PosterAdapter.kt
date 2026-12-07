@@ -6,16 +6,22 @@ import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.ProgressBar
 import android.widget.TextView
+import androidx.recyclerview.widget.DiffUtil
+import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
+import coil.dispose
 import coil.load
 import com.xtreamtv.R
 
+/**
+ * Pôsteres/cards. Usa ListAdapter + DiffUtil: ao trocar a lista só os itens que mudaram são
+ * redesenhados. Listeners são criados uma vez por ViewHolder (e não a cada bind).
+ */
 class PosterAdapter(
     private val style: RowStyle,
-    private val items: List<HomeItem>,
     private val onFocus: (HomeItem) -> Unit,
     private val onClick: (HomeItem) -> Unit
-) : RecyclerView.Adapter<PosterAdapter.VH>() {
+) : ListAdapter<HomeItem, PosterAdapter.VH>(DIFF) {
 
     class VH(v: View) : RecyclerView.ViewHolder(v) {
         val frame: View = v.findViewById(R.id.frame)
@@ -27,26 +33,42 @@ class PosterAdapter(
         val progress: ProgressBar? = v.findViewById(R.id.progress)
     }
 
-    override fun getItemCount() = items.size
-
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
         val layout = if (style == RowStyle.CARD) R.layout.item_card else R.layout.item_poster
-        return VH(LayoutInflater.from(parent.context).inflate(layout, parent, false))
+        val h = VH(LayoutInflater.from(parent.context).inflate(layout, parent, false))
+        h.frame.setOnClickListener {
+            val p = h.bindingAdapterPosition
+            if (p != RecyclerView.NO_POSITION) onClick(getItem(p))
+        }
+        h.frame.setOnFocusChangeListener { _, focused ->
+            h.play.visibility = if (focused) View.VISIBLE else View.GONE
+            h.caption.setTextColor(if (focused) COLOR_FOCUSED else COLOR_MUTED)
+            val s = if (focused) 1.18f else 1f
+            h.itemView.animate().scaleX(s).scaleY(s).setDuration(120).start()
+            // mantém o item em foco por cima dos vizinhos
+            h.itemView.translationZ = if (focused) 8f else 0f
+            if (focused) {
+                val p = h.bindingAdapterPosition
+                if (p != RecyclerView.NO_POSITION) onFocus(getItem(p))
+            }
+        }
+        return h
     }
 
     override fun onBindViewHolder(h: VH, position: Int) {
-        val item = items[position]
+        val item = getItem(position)
         h.caption.text = item.title
 
         if (item.imageUrl.isNullOrBlank()) {
             // sem imagem: mostra o título sobre o fundo gradiente
+            h.image.dispose()
             h.image.setImageResource(R.drawable.bg_placeholder)
             h.imageTitle.text = item.title
             h.imageTitle.visibility = View.VISIBLE
         } else {
             h.imageTitle.visibility = View.GONE
             h.image.load(item.imageUrl) {
-                crossfade(true)
+                crossfade(false)                 // crossfade em cada bind pesa na rolagem
                 placeholder(R.drawable.bg_placeholder)
                 error(R.drawable.bg_placeholder)
             }
@@ -58,15 +80,29 @@ class PosterAdapter(
             it.progress = item.progress.coerceIn(0, 100)
         }
 
-        h.frame.setOnClickListener { onClick(item) }
-        h.frame.setOnFocusChangeListener { _, focused ->
-            h.play.visibility = if (focused) View.VISIBLE else View.GONE
-            h.caption.setTextColor(if (focused) 0xFFFFFFFF.toInt() else 0xFF9AA7B6.toInt())
-            val s = if (focused) 1.18f else 1f
-            h.itemView.animate().scaleX(s).scaleY(s).setDuration(160).start()
-            // mantém o item em foco por cima dos vizinhos
-            h.itemView.translationZ = if (focused) 8f else 0f
-            if (focused) onFocus(item)
+        // o item pode ser reaproveitado já com foco/escala de outra posição
+        if (!h.frame.hasFocus()) {
+            h.play.visibility = View.GONE
+            h.itemView.scaleX = 1f; h.itemView.scaleY = 1f; h.itemView.translationZ = 0f
+            h.caption.setTextColor(COLOR_MUTED)
+        }
+    }
+
+    override fun onViewRecycled(h: VH) {
+        h.image.dispose()                        // cancela carregamento de imagem fora da tela
+        h.itemView.animate().cancel()
+    }
+
+    private companion object {
+        const val COLOR_FOCUSED = 0xFFFFFFFF.toInt()
+        const val COLOR_MUTED = 0xFF9AA7B6.toInt()
+
+        // compara só o que aparece na tela (comparar o payload inteiro seria caro)
+        val DIFF = object : DiffUtil.ItemCallback<HomeItem>() {
+            override fun areItemsTheSame(a: HomeItem, b: HomeItem) = a.id == b.id
+            override fun areContentsTheSame(a: HomeItem, b: HomeItem) =
+                a.title == b.title && a.imageUrl == b.imageUrl && a.progress == b.progress &&
+                    a.isSeries == b.isSeries && a.subtitle == b.subtitle
         }
     }
 }

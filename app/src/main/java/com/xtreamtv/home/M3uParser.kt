@@ -10,11 +10,15 @@ object M3uParser {
     private val seriesGroup = Regex("(?i)(s[eé]rie|series|temporada|season|novela)")
     private val episodeTag = Regex("""(?i)\s*[-–]?\s*\bS\d{1,2}\s*[.\s]?E\d{1,3}\b.*$""")
 
-    fun parse(text: String): List<M3uEntry> {
+    private val seasonEp = Regex("""(?i)\bS(\d{1,2})\s*[.\s]?E(\d{1,3})\b""")
+
+    fun parse(text: String): List<M3uEntry> = parse(text.lineSequence())
+
+    fun parse(lines: Sequence<String>): List<M3uEntry> {
         val out = ArrayList<M3uEntry>()
         var name = ""; var logo: String? = null; var group = ""
         var pending = false
-        for (raw in text.lineSequence()) {
+        for (raw in lines) {
             val line = raw.trim()
             if (line.startsWith("#EXTINF")) {
                 val attrs = attr.findAll(line).associate { it.groupValues[1].lowercase() to it.groupValues[2] }
@@ -44,7 +48,7 @@ object M3uParser {
 
     /** Extrai temporada/episódio de "S01E02"; (0,0) se não achar. */
     fun seasonEpisode(name: String): Pair<Int, Int> {
-        val m = Regex("""(?i)\bS(\d{1,2})\s*[.\s]?E(\d{1,3})\b""").find(name) ?: return 0 to 0
+        val m = seasonEp.find(name) ?: return 0 to 0
         return m.groupValues[1].toInt() to m.groupValues[2].toInt()
     }
 }

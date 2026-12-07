@@ -25,17 +25,24 @@ class CategoryAdapter(
 
     override fun getItemCount() = cats.size
 
-    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) =
-        VH(LayoutInflater.from(parent.context).inflate(R.layout.item_category, parent, false))
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
+        val h = VH(LayoutInflater.from(parent.context).inflate(R.layout.item_category, parent, false))
+        // listeners criados uma vez por ViewHolder, não a cada bind
+        h.itemView.setOnClickListener {
+            val p = h.bindingAdapterPosition
+            if (p != RecyclerView.NO_POSITION) onClick(p)
+        }
+        h.itemView.setOnFocusChangeListener { _, focused ->
+            val p = h.bindingAdapterPosition
+            if (focused && p != RecyclerView.NO_POSITION) onSelect(p)
+        }
+        return h
+    }
 
     override fun onBindViewHolder(h: VH, position: Int) {
         h.name.text = cats[position].first
         h.count.text = cats[position].second.toString()
         h.itemView.isActivated = position == selected
-        h.itemView.setOnClickListener { onClick(h.bindingAdapterPosition) }
-        h.itemView.setOnFocusChangeListener { _, focused ->
-            if (focused) onSelect(h.bindingAdapterPosition)
-        }
     }
 
     // atualização parcial: não recria a view, então o foco do controle não se perde

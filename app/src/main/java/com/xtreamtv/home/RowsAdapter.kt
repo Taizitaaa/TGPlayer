@@ -1,11 +1,11 @@
 package com.xtreamtv.home
 
 import android.graphics.Color
+import android.graphics.Typeface
 import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.style.ForegroundColorSpan
 import android.text.style.StyleSpan
-import android.graphics.Typeface
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -21,21 +21,32 @@ class RowsAdapter(
     private val onClick: (HomeItem) -> Unit
 ) : RecyclerView.Adapter<RowsAdapter.VH>() {
 
-    private val pool = RecyclerView.RecycledViewPool()
+    // pool compartilhado entre todas as fileiras: views de pôster são reaproveitadas entre elas
+    private val pool = RecyclerView.RecycledViewPool().apply { setMaxRecycledViews(0, 30) }
 
-    class VH(v: View) : RecyclerView.ViewHolder(v) {
+    private val highlightColor = Color.parseColor("#C3CCD6")
+
+    class VH(v: View, val adapter: PosterAdapter) : RecyclerView.ViewHolder(v) {
         val title: TextView = v.findViewById(R.id.rowTitle)
         val list: RecyclerView = v.findViewById(R.id.rowItems)
     }
 
     override fun getItemCount() = rows.size
 
+    // um tipo por estilo: assim cada ViewHolder mantém sempre o mesmo PosterAdapter
+    override fun getItemViewType(position: Int) = rows[position].style.ordinal
+
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
         val v = LayoutInflater.from(parent.context).inflate(R.layout.item_row, parent, false)
-        val vh = VH(v)
-        vh.list.layoutManager = LinearLayoutManager(parent.context, RecyclerView.HORIZONTAL, false)
+        val adapter = PosterAdapter(RowStyle.values()[viewType], onFocus, onClick)
+        val vh = VH(v, adapter)
+        vh.list.layoutManager = LinearLayoutManager(parent.context, RecyclerView.HORIZONTAL, false).apply {
+            initialPrefetchItemCount = 6          // pré-carrega itens da fileira antes de ela aparecer
+        }
         vh.list.setRecycledViewPool(pool)
         vh.list.setHasFixedSize(true)
+        vh.list.setItemViewCacheSize(4)
+        vh.list.adapter = adapter
         return vh
     }
 
@@ -45,10 +56,10 @@ class RowsAdapter(
         if (row.highlight.isNotEmpty()) {
             val start = sb.length + 1
             sb.append(' ').append(row.highlight)
-            sb.setSpan(ForegroundColorSpan(Color.parseColor("#C3CCD6")), start, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            sb.setSpan(ForegroundColorSpan(highlightColor), start, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             sb.setSpan(StyleSpan(Typeface.NORMAL), start, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
         h.title.text = sb
-        h.list.adapter = PosterAdapter(row.style, row.items, onFocus, onClick)
+        h.adapter.submitList(row.items)
     }
 }

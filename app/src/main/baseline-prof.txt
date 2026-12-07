@@ -1,0 +1,8 @@
+# Baseline Profile escrito à mão: pré-compila (AOT) o caminho quente das listas.
+HSPLcom/xtreamtv/home/**->**(**)**
+HSPLcom/xtreamtv/XtreamApp;->**(**)**
+HSPLandroidx/recyclerview/widget/**->**(**)**
+HSPLcoil/**->**(**)**
+Lcom/xtreamtv/**;
+Landroidx/recyclerview/widget/**;
+Lcoil/**;

@@ -1,16 +1,38 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Liquid glass azul no botão principal -->
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:state_focused="true">
-        <shape>
-            <gradient android:angle="270" android:startColor="#FF5DB9DC" android:endColor="#FF2B7EA6" />
-            <stroke android:width="2dp" android:color="#FFFFFFFF" />
-            <corners android:radius="22dp" />
-        </shape>
+        <layer-list>
+        <item>
+            <shape>
+                <gradient android:angle="270" android:startColor="#E66CC4E6" android:endColor="#B32E86B0" />
+                <stroke android:width="2dp" android:color="#FFFFFFFF" />
+                <corners android:radius="22dp" />
+            </shape>
+        </item>
+        <item android:gravity="top" android:height="15dp" android:top="2dp" android:left="12dp" android:right="12dp">
+            <shape>
+                <gradient android:angle="270" android:startColor="#80FFFFFF" android:endColor="#00FFFFFF" />
+                <corners android:radius="19dp" />
+            </shape>
+        </item>
+        </layer-list>
     </item>
-    <item>
-        <shape>
-            <gradient android:angle="270" android:startColor="#FF3C97BD" android:endColor="#FF22698A" />
-            <corners android:radius="22dp" />
-        </shape>
+    <item >
+        <layer-list>
+        <item>
+            <shape>
+                <gradient android:angle="270" android:startColor="#B35DB9DC" android:endColor="#8C22698A" />
+                <stroke android:width="1dp" android:color="#99FFFFFF" />
+                <corners android:radius="22dp" />
+            </shape>
+        </item>
+        <item android:gravity="top" android:height="15dp" android:top="2dp" android:left="12dp" android:right="12dp">
+            <shape>
+                <gradient android:angle="270" android:startColor="#59FFFFFF" android:endColor="#00FFFFFF" />
+                <corners android:radius="19dp" />
+            </shape>
+        </item>
+        </layer-list>
     </item>
 </selector>

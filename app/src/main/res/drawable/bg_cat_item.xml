@@ -1,17 +1,39 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- foco = branco; categoria atual = azul translúcido -->
+<!-- Liquid glass nas linhas da lista de categorias -->
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:state_focused="true">
-        <shape>
-            <solid android:color="#FFF1F5F9" />
-            <corners android:radius="10dp" />
-        </shape>
+        <layer-list>
+        <item>
+            <shape>
+                <gradient android:angle="270" android:startColor="#73FFFFFF" android:endColor="#2EFFFFFF" />
+                <stroke android:width="2dp" android:color="#FFFFFFFF" />
+                <corners android:radius="10dp" />
+            </shape>
+        </item>
+        <item android:gravity="top" android:height="13dp" android:top="2dp" android:left="8dp" android:right="8dp">
+            <shape>
+                <gradient android:angle="270" android:startColor="#8CFFFFFF" android:endColor="#00FFFFFF" />
+                <corners android:radius="7dp" />
+            </shape>
+        </item>
+        </layer-list>
     </item>
     <item android:state_activated="true">
-        <shape>
-            <solid android:color="#664FB3D9" />
-            <corners android:radius="10dp" />
-        </shape>
+        <layer-list>
+        <item>
+            <shape>
+                <gradient android:angle="270" android:startColor="#808FD6F2" android:endColor="#384FB3D9" />
+                <stroke android:width="1.5dp" android:color="#99FFFFFF" />
+                <corners android:radius="10dp" />
+            </shape>
+        </item>
+        <item android:gravity="top" android:height="13dp" android:top="2dp" android:left="8dp" android:right="8dp">
+            <shape>
+                <gradient android:angle="270" android:startColor="#66FFFFFF" android:endColor="#00FFFFFF" />
+                <corners android:radius="7dp" />
+            </shape>
+        </item>
+        </layer-list>
     </item>
     <item>
         <shape>

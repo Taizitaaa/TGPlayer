@@ -8,6 +8,7 @@
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
 
     <application
+        android:name=".XtreamApp"
         android:allowBackup="false"
         android:banner="@drawable/banner"
         android:icon="@drawable/ic_launcher"
@@ -35,6 +36,7 @@
         <activity
             android:name=".home.SourceActivity"
             android:exported="false"
+            android:theme="@style/Theme.XtreamTV.Panel"
             android:screenOrientation="landscape"
             android:windowSoftInputMode="adjustResize" />
 

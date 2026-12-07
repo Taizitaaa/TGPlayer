@@ -18,43 +18,23 @@
     <View android:layout_width="match_parent" android:layout_height="match_parent"
         android:background="@drawable/bg_hero_scrim_v" />
 
-    <!-- Barra superior -->
+    <!-- Barra superior (marca, data e perfil) -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginStart="16dp"
+        android:layout_marginStart="72dp"
         android:layout_marginTop="14dp"
         android:layout_marginEnd="16dp"
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
-        <LinearLayout
+        <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:background="@drawable/bg_nav_pill"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:padding="5dp">
-
-            <ImageButton
-                android:id="@+id/btnHome"
-                android:layout_width="32dp"
-                android:layout_height="32dp"
-                android:background="@drawable/bg_round_btn"
-                android:contentDescription="Início"
-                android:padding="7dp"
-                android:src="@drawable/ic_home" />
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="10dp"
-                android:layout_marginEnd="10dp"
-                android:text="xtreamtv"
-                android:textColor="@color/pb_ink"
-                android:textSize="19sp"
-                android:textStyle="bold" />
-        </LinearLayout>
+            android:text="xtreamtv"
+            android:textColor="@color/pb_ink"
+            android:textSize="19sp"
+            android:textStyle="bold" />
 
         <View android:layout_width="0dp" android:layout_height="1dp" android:layout_weight="1" />
 
@@ -66,27 +46,33 @@
             android:textColor="@color/pb_ink"
             android:textSize="12sp" />
 
-        <ImageButton android:id="@+id/btnSearch" style="@style/PbRoundBtn"
-            android:contentDescription="Buscar" android:src="@drawable/ic_search" />
-        <ImageButton android:id="@+id/btnSettings" style="@style/PbRoundBtn"
-            android:contentDescription="Configurações" android:src="@drawable/ic_settings" />
         <ImageButton android:id="@+id/btnProfile" style="@style/PbRoundBtn"
             android:contentDescription="Perfil" android:padding="0dp" android:src="@drawable/ic_avatar" />
     </LinearLayout>
 
-    <!-- Menu vertical: Canais, Filmes, Séries -->
+    <!-- Barra lateral só de ícones. Cada ícone abre a sua lista no painel ao lado. -->
     <LinearLayout
         android:id="@+id/sideMenu"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_gravity="start|top"
-        android:layout_marginStart="16dp"
-        android:layout_marginTop="68dp"
-        android:orientation="vertical">
+        android:layout_width="56dp"
+        android:layout_height="match_parent"
+        android:layout_gravity="start"
+        android:background="#D9070B10"
+        android:gravity="center_horizontal"
+        android:orientation="vertical"
+        android:paddingTop="14dp">
 
-        <TextView android:id="@+id/tabLive" style="@style/PbChip" android:text="Canais" />
-        <TextView android:id="@+id/tabMovies" style="@style/PbChip" android:text="Filmes" />
-        <TextView android:id="@+id/tabSeries" style="@style/PbChip" android:text="Séries" />
+        <ImageButton android:id="@+id/btnSearch" style="@style/PbRailBtn"
+            android:contentDescription="Buscar" android:src="@drawable/ic_search" />
+        <ImageButton android:id="@+id/btnHome" style="@style/PbRailBtn"
+            android:contentDescription="Início" android:src="@drawable/ic_home" />
+        <ImageButton android:id="@+id/tabSeries" style="@style/PbRailBtn"
+            android:contentDescription="Séries" android:src="@drawable/ic_series" />
+        <ImageButton android:id="@+id/tabLive" style="@style/PbRailBtn"
+            android:contentDescription="Canais" android:src="@drawable/ic_tv" />
+        <ImageButton android:id="@+id/tabMovies" style="@style/PbRailBtn"
+            android:contentDescription="Filmes" android:src="@drawable/ic_movie" />
+        <ImageButton android:id="@+id/btnSettings" style="@style/PbRailBtn"
+            android:contentDescription="Adicionar / trocar lista" android:src="@drawable/ic_plus" />
     </LinearLayout>
 
     <!-- Lista de categorias (esquerda) -->
@@ -94,7 +80,7 @@
         android:id="@+id/catList"
         android:layout_width="190dp"
         android:layout_height="match_parent"
-        android:layout_marginStart="110dp"
+        android:layout_marginStart="64dp"
         android:layout_marginTop="76dp"
         android:layout_marginBottom="14dp"
         android:background="@drawable/bg_cat_panel"
@@ -131,7 +117,7 @@
         android:id="@+id/rowsList"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:layout_marginStart="308dp"
+        android:layout_marginStart="262dp"
         android:layout_marginTop="196dp"
         android:clipChildren="false"
         android:clipToPadding="false"
@@ -143,7 +129,7 @@
         android:id="@+id/gridList"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:layout_marginStart="308dp"
+        android:layout_marginStart="262dp"
         android:layout_marginTop="196dp"
         android:clipChildren="false"
         android:clipToPadding="false"
