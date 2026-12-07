@@ -1,23 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Vidro fosco da barra lateral: tinta escura + véu claro + borda de luz -->
-<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item>
-        <shape>
-            <solid android:color="#5C0A1016" />
-            <corners android:radius="22dp" />
-        </shape>
-    </item>
-    <item>
-        <shape>
-            <gradient android:angle="270" android:startColor="#2EFFFFFF" android:endColor="#0DFFFFFF" />
-            <stroke android:width="1dp" android:color="#40FFFFFF" />
-            <corners android:radius="22dp" />
-        </shape>
-    </item>
-    <item android:gravity="top" android:height="46dp" android:top="1dp" android:left="8dp" android:right="8dp">
-        <shape>
-            <gradient android:angle="270" android:startColor="#22FFFFFF" android:endColor="#00FFFFFF" />
-            <corners android:radius="20dp" />
-        </shape>
-    </item>
-</layer-list>
+<!-- Vidro fosco: uma camada só, translúcida, borda quase invisível -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android">
+    <solid android:color="#4D1A222B" />
+    <stroke android:width="1dp" android:color="#1AFFFFFF" />
+    <corners android:radius="24dp" />
+</shape>

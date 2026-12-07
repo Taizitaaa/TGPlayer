@@ -1,23 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Painel de vidro fosco: tinta escura (legibilidade) + véu claro + brilho no topo + borda de luz -->
-<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item>
-        <shape>
-            <solid android:color="#660A1016" />
-            <corners android:radius="20dp" />
-        </shape>
-    </item>
-    <item>
-        <shape>
-            <gradient android:angle="270" android:startColor="#33FFFFFF" android:endColor="#0FFFFFFF" />
-            <stroke android:width="1dp" android:color="#47FFFFFF" />
-            <corners android:radius="20dp" />
-        </shape>
-    </item>
-    <item android:gravity="top" android:height="38dp" android:top="1dp" android:left="10dp" android:right="10dp">
-        <shape>
-            <gradient android:angle="270" android:startColor="#26FFFFFF" android:endColor="#00FFFFFF" />
-            <corners android:radius="18dp" />
-        </shape>
-    </item>
-</layer-list>
+<!-- Vidro fosco: uma camada só, translúcida, borda quase invisível -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android">
+    <solid android:color="#591A222B" />
+    <stroke android:width="1dp" android:color="#1AFFFFFF" />
+    <corners android:radius="22dp" />
+</shape>

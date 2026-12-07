@@ -311,6 +311,12 @@ class HomeActivity : AppCompatActivity() {
                     // canais da mesma categoria, para trocar de canal no player
                     val list = rows.firstOrNull { r -> r.items.any { it === item } }?.items ?: listOf(item)
                     PlaybackQueue.set(list, list.indexOfFirst { it === item }.coerceAtLeast(0), repo)
+                    // Ao Vivo abre a tela dividida (lista de canais + vídeo + programação)
+                    val cat = rows.firstOrNull { r -> r.items.any { it === item } }
+                        ?.let { listOf(it.title, it.highlight).filter { s -> s.isNotBlank() }.joinToString(" ") }.orEmpty()
+                    WatchHistory(this).saveLast(0, item.copy(id = p.url), p.url)
+                    startActivity(LiveTvActivity.intent(this, cat))
+                    return
                 } else PlaybackQueue.set(emptyList(), -1, repo)
                 play(item, p.url, 0L)
             }

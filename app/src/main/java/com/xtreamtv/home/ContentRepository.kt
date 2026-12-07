@@ -53,6 +53,18 @@ class ContentRepository(private val ctx: Context, private val cfg: SourceConfig)
         } catch (e: Exception) { null }
     }
 
+    /** Próximos programas de um canal (para a lista "Programação"). */
+    suspend fun schedule(ref: StreamRef): List<Programme> {
+        if (ref.epgId.isBlank()) return emptyList()
+        return try {
+            if (cfg.type == SourceType.XTREAM) xtream.shortEpg(ref.epgId, 10)
+            else {
+                nowNext(ref)                               // garante o guia carregado
+                xmltv?.get(ref.epgId.lowercase()).orEmpty()
+            }.sortedBy { it.startMs }.filter { it.stopMs > System.currentTimeMillis() }
+        } catch (e: Exception) { emptyList() }
+    }
+
     /** Detalhes de um filme (só Xtream; o id vem do endereço /movie/usuário/senha/ID.ext). */
     suspend fun vodInfo(streamUrl: String): VodInfo? {
         if (cfg.type != SourceType.XTREAM) return null

@@ -225,8 +225,8 @@ class XtreamApi(
     }
 
     /** Programação curta (agora e próximos) de um canal ao vivo. Os textos vêm em base64. */
-    suspend fun shortEpg(streamId: String): List<Programme> {
-        val arr = getObject(url("get_short_epg", "&stream_id=$streamId&limit=4")).optJSONArray("epg_listings")
+    suspend fun shortEpg(streamId: String, limit: Int = 4): List<Programme> {
+        val arr = getObject(url("get_short_epg", "&stream_id=$streamId&limit=$limit")).optJSONArray("epg_listings")
             ?: return emptyList()
         fun decode(s: String) = runCatching {
             String(android.util.Base64.decode(s, android.util.Base64.DEFAULT), Charsets.UTF_8).ifBlank { s }
