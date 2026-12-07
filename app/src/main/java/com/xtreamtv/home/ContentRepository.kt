@@ -53,6 +53,13 @@ class ContentRepository(private val ctx: Context, private val cfg: SourceConfig)
         } catch (e: Exception) { null }
     }
 
+    /** Detalhes de um filme (só Xtream; o id vem do endereço /movie/usuário/senha/ID.ext). */
+    suspend fun vodInfo(streamUrl: String): VodInfo? {
+        if (cfg.type != SourceType.XTREAM) return null
+        val id = Regex("/movie/[^/]+/[^/]+/(\\d+)\\.").find(streamUrl)?.groupValues?.get(1) ?: return null
+        return try { xtream.vodInfo(id) } catch (e: Exception) { null }
+    }
+
     suspend fun rows(tab: Int): List<HomeRow> {
         rowsCache[tab]?.let { return it }
         // JSON, agrupamento e ordenação são pesados: nunca na thread principal

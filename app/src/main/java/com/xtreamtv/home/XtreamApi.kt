@@ -210,6 +210,20 @@ class XtreamApi(
             group(items, cats, RowStyle.POSTER)
     }
 
+    /** Sinopse, gênero, ano e nota de um filme (get_vod_info). */
+    suspend fun vodInfo(vodId: String): VodInfo? {
+        val info = getObject(url("get_vod_info", "&vod_id=$vodId")).optJSONObject("info") ?: return null
+        val rating = info.str("rating").takeIf { it.isNotBlank() && it != "0" && it != "0.0" }
+        val year = info.str("releasedate").take(4).takeIf { it.length == 4 && it.all(Char::isDigit) }
+            ?: info.str("year").takeIf { it.isNotBlank() }
+        return VodInfo(
+            plot = info.str("plot").ifBlank { info.str("description") },
+            genre = info.str("genre"),
+            year = year.orEmpty(),
+            rating = rating.orEmpty()
+        )
+    }
+
     /** Programação curta (agora e próximos) de um canal ao vivo. Os textos vêm em base64. */
     suspend fun shortEpg(streamId: String): List<Programme> {
         val arr = getObject(url("get_short_epg", "&stream_id=$streamId&limit=4")).optJSONArray("epg_listings")
@@ -281,6 +295,7 @@ fun normalizeServer(raw: String): String {
 }
 
 /** [epgId]: id do canal na grade (stream_id no Xtream, tvg-id na M3U); vazio = sem guia. */
+data class VodInfo(val plot: String, val genre: String, val year: String, val rating: String)
 data class StreamRef(val url: String, val epgId: String = "")
 data class SeriesRef(val seriesId: String, val episodes: List<Episode> = emptyList())
 data class Episode(val season: Int, val number: Int, val title: String, val stream: StreamRef)

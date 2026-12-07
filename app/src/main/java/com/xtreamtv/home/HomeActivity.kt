@@ -5,6 +5,7 @@ import android.graphics.Rect
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.view.KeyEvent
 import android.view.View
 import android.widget.ImageView
 import android.widget.TextView
@@ -70,6 +71,12 @@ class HomeActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
 
+        // fundo desfocado (Android 12+): o "vidro" dos painéis fica sobre uma imagem suave
+        if (android.os.Build.VERSION.SDK_INT >= 31) {
+            findViewById<ImageView>(R.id.backdrop).setRenderEffect(
+                android.graphics.RenderEffect.createBlurEffect(22f, 22f, android.graphics.Shader.TileMode.CLAMP))
+        }
+
         store = SourceStore(this)
         history = WatchHistory(this)
         rowsList = findViewById(R.id.rowsList)
@@ -96,6 +103,12 @@ class HomeActivity : AppCompatActivity() {
             }
         })
 
+        // lista de categorias escondida: aparece quando o foco entra nela e some quando volta ao conteúdo
+        window.decorView.viewTreeObserver.addOnGlobalFocusChangeListener { _, now ->
+            if (now == null) return@addOnGlobalFocusChangeListener
+            if (isInside(now, catList)) showCats() else hideCats()
+        }
+
         tabs = listOf(R.id.tabLive, R.id.tabMovies, R.id.tabSeries).map { findViewById<View>(it) }
         tabs.forEachIndexed { i, t ->
             t.setOnClickListener { selectTab(i) }
@@ -120,6 +133,59 @@ class HomeActivity : AppCompatActivity() {
         findViewById<View>(R.id.btnSettings).setOnClickListener {
             startActivity(Intent(this, SourceActivity::class.java))
         }
+    }
+
+    // ---------- lista de categorias que desliza para dentro ----------
+    private fun isInside(v: View, parent: View): Boolean {
+        var p: View? = v
+        while (p != null) {
+            if (p === parent) return true
+            p = p.parent as? View
+        }
+        return false
+    }
+
+    private fun showCats() {
+        if (catList.visibility == View.VISIBLE && catList.alpha == 1f) return
+        catList.animate().cancel()
+        if (catList.visibility != View.VISIBLE) {
+            catList.alpha = 0f
+            catList.translationX = -catList.width.coerceAtLeast(40).toFloat() / 3
+            catList.visibility = View.VISIBLE
+        }
+        catList.animate().alpha(1f).translationX(0f).setDuration(160).start()
+    }
+
+    private fun hideCats() {
+        if (catList.visibility != View.VISIBLE) return
+        catList.animate().cancel()
+        catList.visibility = View.GONE          // some na hora: nada de foco "preso" numa lista que está indo embora
+    }
+
+    /** Abre a lista e põe o foco na categoria atual. */
+    private fun openCats() {
+        if (catAdapter == null) return
+        showCats()
+        fun focus(tries: Int) {
+            val v = (catList.layoutManager as? LinearLayoutManager)?.findViewByPosition(catIndex)
+            if (v != null) v.requestFocus()
+            else if (tries > 0) { catList.scrollToPosition(catIndex); catList.postDelayed({ focus(tries - 1) }, 40) }
+        }
+        catList.post { focus(5) }
+    }
+
+    /** "Esquerda" no começo de uma fileira/grade não tem para onde ir: abre a lista de categorias. */
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT && event.action == KeyEvent.ACTION_DOWN) {
+            val f = currentFocus
+            if (f != null && (isInside(f, rowsList) || isInside(f, gridList))) {
+                val next = f.focusSearch(View.FOCUS_LEFT)
+                if (next == null || !(isInside(next, rowsList) || isInside(next, gridList))) {
+                    openCats(); return true
+                }
+            }
+        }
+        return super.dispatchKeyEvent(event)
     }
 
     override fun onResume() {
@@ -241,7 +307,7 @@ class HomeActivity : AppCompatActivity() {
                     // canais da mesma categoria, para trocar de canal no player
                     val list = rows.firstOrNull { r -> r.items.any { it === item } }?.items ?: listOf(item)
                     PlaybackQueue.set(list, list.indexOfFirst { it === item }.coerceAtLeast(0), repo)
-                } else PlaybackQueue.clear()
+                } else PlaybackQueue.set(emptyList(), -1, repo)
                 play(item, p.url, 0L)
             }
             is ResumeRef -> play(item, p.stream.url, p.positionMs)

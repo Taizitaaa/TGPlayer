@@ -11,6 +11,8 @@ import android.view.WindowManager
 import android.view.Gravity
 import android.view.ViewGroup
 import android.widget.ImageView
+import androidx.appcompat.app.AlertDialog
+import androidx.media3.common.MimeTypes
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import androidx.activity.OnBackPressedCallback
@@ -77,6 +79,9 @@ class VodPlayerActivity : AppCompatActivity() {
     }
     private var menuKind: MenuKind? = null
     private lateinit var backCb: OnBackPressedCallback
+    private var playInfoOpen = false
+    private var vodInfo: VodInfo? = null
+    private var vodJob: Job? = null
 
     /** Atualiza o "-1:05:55" (tempo restante) do controle. */
     private val tick = object : Runnable {
@@ -145,8 +150,12 @@ class VodPlayerActivity : AppCompatActivity() {
         playerView.findViewById<View>(R.id.btnAudio)?.setOnClickListener { toggleMenu(MenuKind.AUDIO) }
         playerView.findViewById<View>(R.id.btnQuality)?.setOnClickListener { toggleMenu(MenuKind.VIDEO) }
         backCb = object : OnBackPressedCallback(false) {
-            override fun handleOnBackPressed() { closeMenu() }
+            override fun handleOnBackPressed() { if (playInfoOpen) closePlayInfo() else closeMenu() }
         }
+        findViewById<View>(R.id.btnFromStart).setOnClickListener {
+            player?.seekTo(0); closePlayInfo()
+        }
+        findViewById<View>(R.id.btnDetails).setOnClickListener { showDetails() }
         onBackPressedDispatcher.addCallback(this, backCb)
     }
 
@@ -156,6 +165,7 @@ class VodPlayerActivity : AppCompatActivity() {
         retries = 0
         triedAlternate = false
         hideMessage()
+        if (playInfoOpen) closePlayInfo()
 
         val cfg = SourceStore(this).load()
         val ua = cfg?.userAgent?.ifBlank { null } ?: "Mozilla/5.0"
@@ -340,6 +350,122 @@ class VodPlayerActivity : AppCompatActivity() {
         })
         row.setOnClickListener { e.action(); closeMenu() }
         return row
+    }
+
+    // ---------- painel de informações (estilo Apple TV) ----------
+    private fun descriptionText(): String =
+        vodInfo?.plot?.takeIf { it.isNotBlank() }
+            ?: item.description.takeIf { it.isNotBlank() && !it.startsWith("Nota ") }
+            ?: ""
+
+    private fun openPlayInfo() {
+        val p = player ?: return
+        if (tab == 0 || playInfoOpen) return
+        playInfoOpen = true
+        backCb.isEnabled = true
+        handler.removeCallbacks(hideInfo)
+        findViewById<View>(R.id.infoPanel).visibility = View.GONE
+        playerView.hideController()
+        playerView.useController = false
+
+        findViewById<ImageView>(R.id.playPoster).apply {
+            if (item.imageUrl.isNullOrBlank()) visibility = View.GONE
+            else { visibility = View.VISIBLE; load(item.imageUrl) }
+        }
+        findViewById<TextView>(R.id.playTitle).text = item.title
+        fillPlayInfo()
+        findViewById<View>(R.id.playInfo).visibility = View.VISIBLE
+        findViewById<View>(R.id.btnFromStart).requestFocus()
+
+        // filmes: busca sinopse/gênero/ano/nota no servidor (uma vez)
+        if (vodInfo == null && !item.isSeries) {
+            vodJob?.cancel()
+            vodJob = lifecycleScope.launch {
+                val info = PlaybackQueue.repo?.vodInfo(url) ?: return@launch
+                vodInfo = info
+                if (playInfoOpen) fillPlayInfo()
+            }
+        }
+    }
+
+    private fun closePlayInfo() {
+        playInfoOpen = false
+        backCb.isEnabled = menuKind != null
+        findViewById<View>(R.id.playInfo).visibility = View.GONE
+        playerView.useController = tab != 0
+    }
+
+    private fun fillPlayInfo() {
+        val p = player ?: return
+        val desc = descriptionText()
+        findViewById<TextView>(R.id.playDesc).text = desc.ifBlank { "Sem sinopse disponível." }
+
+        val meta = findViewById<LinearLayout>(R.id.playMeta)
+        meta.removeAllViews()
+        val parts = listOfNotNull(
+            (vodInfo?.genre?.takeIf { it.isNotBlank() } ?: item.subtitle).takeIf { it.isNotBlank() },
+            vodInfo?.year?.takeIf { it.isNotBlank() },
+            durationText(p.duration),
+            vodInfo?.rating?.takeIf { it.isNotBlank() }?.let { "★ $it" }
+        )
+        meta.addView(TextView(this).apply {
+            text = parts.joinToString("  ·  "); textSize = 12f
+            setTextColor(0xE6FFFFFF.toInt()); maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, 0f)
+                .apply { marginEnd = dp(10) }
+            // em telas estreitas o texto cede espaço aos selos
+            maxWidth = dp(360)
+        })
+        for (b in badges(p)) meta.addView(TextView(this).apply {
+            text = b; textSize = 9f; setTypeface(typeface, android.graphics.Typeface.BOLD)
+            setTextColor(0xFFFFFFFF.toInt())
+            background = ContextCompat.getDrawable(this@VodPlayerActivity, R.drawable.bg_badge_outline)
+            setPadding(dp(5), dp(1), dp(5), dp(1))
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                .apply { marginEnd = dp(6) }
+        })
+    }
+
+    private fun durationText(ms: Long): String? {
+        if (ms <= 0 || ms == C.TIME_UNSET) return null
+        val min = ms / 60_000
+        return if (min >= 60) "${min / 60} h ${min % 60} min" else "$min min"
+    }
+
+    /** Selos tirados do que está tocando de verdade: 4K/HD, HDR, Dolby Vision, Dolby Atmos, 5.1, legendas. */
+    private fun badges(p: ExoPlayer): List<String> {
+        val out = ArrayList<String>()
+        val v = p.videoFormat
+        val h = p.videoSize.height
+        when {
+            h >= 2000 -> out += "4K"; h >= 1000 -> out += "FHD"; h >= 700 -> out += "HD"; h > 0 -> out += "SD"
+        }
+        if (v?.sampleMimeType == MimeTypes.VIDEO_DOLBY_VISION) out += "DOLBY VISION"
+        else if (v?.colorInfo?.colorTransfer.let { it == C.COLOR_TRANSFER_ST2084 || it == C.COLOR_TRANSFER_HLG }) out += "HDR"
+        val a = p.audioFormat
+        when {
+            a?.sampleMimeType == MimeTypes.AUDIO_E_AC3_JOC -> out += "ATMOS"
+            a?.sampleMimeType == MimeTypes.AUDIO_AC3 || a?.sampleMimeType == MimeTypes.AUDIO_E_AC3 -> out += "DOLBY"
+        }
+        if ((a?.channelCount ?: 0) >= 6) out += "5.1"
+        if (p.currentTracks.groups.any { it.type == C.TRACK_TYPE_TEXT && it.length > 0 }) out += "CC"
+        return out
+    }
+
+    private fun showDetails() {
+        val lines = ArrayList<String>()
+        descriptionText().takeIf { it.isNotBlank() }?.let { lines += it }
+        vodInfo?.genre?.takeIf { it.isNotBlank() }?.let { lines += "Gênero: $it" }
+        vodInfo?.year?.takeIf { it.isNotBlank() }?.let { lines += "Ano: $it" }
+        vodInfo?.rating?.takeIf { it.isNotBlank() }?.let { lines += "Nota: $it" }
+        durationText(player?.duration ?: 0)?.let { lines += "Duração: $it" }
+        if (videoLabel.isNotBlank()) lines += "Vídeo: $videoLabel"
+        AlertDialog.Builder(this)
+            .setTitle(item.title)
+            .setMessage(lines.joinToString("\n\n").ifBlank { "Sem informações adicionais." })
+            .setPositiveButton("Fechar", null)
+            .show()
     }
 
     // ---------- informações do canal, agora/depois, resolução ----------
@@ -532,6 +658,24 @@ class VodPlayerActivity : AppCompatActivity() {
         findViewById<View>(R.id.txtError).visibility = View.GONE
     }
 
+    /** Antes do PlayerView (que engoliria o D-pad para mostrar os controles): abre/fecha o painel de informações. */
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (tab != 0 && event.action == KeyEvent.ACTION_DOWN) {
+            val k = event.keyCode
+            if (playInfoOpen) {
+                // cima, estando no primeiro botão, fecha o painel (como o "deslizar" da Apple TV)
+                if (k == KeyEvent.KEYCODE_DPAD_UP && currentFocus?.id == R.id.btnFromStart) {
+                    closePlayInfo(); return true
+                }
+            } else if (menuKind == null && !playerView.isControllerFullyVisible &&
+                (k == KeyEvent.KEYCODE_DPAD_UP || k == KeyEvent.KEYCODE_DPAD_DOWN ||
+                    k == KeyEvent.KEYCODE_INFO || k == KeyEvent.KEYCODE_MENU)) {
+                openPlayInfo(); return true
+            }
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
     // Teclas de mídia e D-pad: OK mostra os controles; esquerda/direita pulam 10s em VOD.
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         val p = player
@@ -542,7 +686,7 @@ class VodPlayerActivity : AppCompatActivity() {
                 KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_INFO -> { showInfo(); return true }
             }
         }
-        if (p != null && tab != 0 && !playerView.isControllerFullyVisible) {
+        if (p != null && tab != 0 && !playInfoOpen && !playerView.isControllerFullyVisible) {
             when (keyCode) {
                 KeyEvent.KEYCODE_DPAD_LEFT -> { p.seekTo((p.currentPosition - 10_000).coerceAtLeast(0)); return true }
                 KeyEvent.KEYCODE_DPAD_RIGHT -> { p.seekTo(p.currentPosition + 10_000); return true }

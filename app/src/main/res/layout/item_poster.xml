@@ -13,6 +13,7 @@
         android:layout_height="128dp"
         android:background="@drawable/bg_poster"
         android:clickable="true"
+        android:clipToOutline="true"
         android:focusable="true"
         android:padding="1.5dp">
 

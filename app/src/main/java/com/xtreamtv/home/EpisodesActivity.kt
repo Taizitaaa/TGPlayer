@@ -23,6 +23,7 @@ class EpisodesActivity : AppCompatActivity() {
     private var seriesTitle = ""
     private var seriesImage: String? = null
     private var seriesSub = ""
+    private var seriesDesc = ""
     private lateinit var episodeList: RecyclerView
     private lateinit var seasonList: RecyclerView
 
@@ -34,6 +35,7 @@ class EpisodesActivity : AppCompatActivity() {
         seriesTitle = intent.getStringExtra(EXTRA_TITLE).orEmpty()
         seriesImage = intent.getStringExtra(EXTRA_IMAGE)
         seriesSub = intent.getStringExtra(EXTRA_SUB).orEmpty()
+        seriesDesc = intent.getStringExtra(EXTRA_DESC).orEmpty()
 
         findViewById<TextView>(R.id.txtSeries).text = seriesTitle
         findViewById<TextView>(R.id.txtSub).text = seriesSub
@@ -72,7 +74,7 @@ class EpisodesActivity : AppCompatActivity() {
         val label = if (season > 0) "T$season E${ep.number}" else "Ep. ${ep.number}"
         val title = "$seriesTitle · $label"
         val item = HomeItem(id = ep.stream.url, title = title, subtitle = seriesSub,
-            imageUrl = seriesImage, isSeries = true)
+            imageUrl = seriesImage, description = seriesDesc, isSeries = true)
         startActivity(VodPlayerActivity.intent(this, item, ep.stream.url, tab = 2))
     }
 
@@ -119,10 +121,11 @@ class EpisodesActivity : AppCompatActivity() {
         const val EXTRA_TITLE = "title"
         const val EXTRA_IMAGE = "image"
         const val EXTRA_SUB = "sub"
+        const val EXTRA_DESC = "desc"
 
         fun intent(ctx: Context, item: HomeItem, ref: SeriesRef) =
             Intent(ctx, EpisodesActivity::class.java)
                 .putExtra(EXTRA_ID, ref.seriesId).putExtra(EXTRA_TITLE, item.title)
-                .putExtra(EXTRA_IMAGE, item.imageUrl).putExtra(EXTRA_SUB, item.subtitle)
+                .putExtra(EXTRA_IMAGE, item.imageUrl).putExtra(EXTRA_SUB, item.subtitle).putExtra(EXTRA_DESC, item.description)
     }
 }

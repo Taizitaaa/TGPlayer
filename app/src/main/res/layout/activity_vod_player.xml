@@ -96,6 +96,101 @@
             android:visibility="gone" />
     </LinearLayout>
 
+    <!-- Painel de informações do filme/episódio (estilo Apple TV): abre com cima/baixo ou INFO -->
+    <LinearLayout
+        android:id="@+id/playInfo"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom"
+        android:layout_marginStart="28dp"
+        android:layout_marginEnd="28dp"
+        android:layout_marginBottom="24dp"
+        android:orientation="vertical"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/tabInfo"
+            style="@style/PbTab"
+            android:layout_marginBottom="10dp"
+            android:activated="true"
+            android:focusable="false"
+            android:text="Info"
+            android:textStyle="bold" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@drawable/bg_cat_panel"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:padding="16dp">
+
+            <ImageView
+                android:id="@+id/playPoster"
+                android:layout_width="96dp"
+                android:layout_height="132dp"
+                android:layout_marginEnd="16dp"
+                android:background="@drawable/bg_poster"
+                android:importantForAccessibility="no"
+                android:scaleType="centerCrop" />
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/playTitle"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:textColor="#FFFFFFFF"
+                    android:textSize="20sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/playDesc"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:ellipsize="end"
+                    android:maxLines="3"
+                    android:textColor="#CCFFFFFF"
+                    android:textSize="13sp" />
+
+                <LinearLayout
+                    android:id="@+id/playMeta"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="190dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="16dp"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/btnFromStart"
+                    style="@style/PbButton"
+                    android:layout_width="match_parent"
+                    android:text="▶  Do início" />
+
+                <TextView
+                    android:id="@+id/btnDetails"
+                    style="@style/PbButton"
+                    android:layout_width="match_parent"
+                    android:layout_marginTop="8dp"
+                    android:text="Ver detalhes" />
+            </LinearLayout>
+        </LinearLayout>
+    </LinearLayout>
+
     <!-- Menu de vidro: legendas, áudio e qualidade -->
     <LinearLayout
         android:id="@+id/trackMenu"
