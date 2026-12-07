@@ -112,7 +112,6 @@
             android:id="@+id/tabInfo"
             style="@style/PbTab"
             android:layout_marginBottom="10dp"
-            android:activated="true"
             android:focusable="false"
             android:text="Info"
             android:textStyle="bold" />

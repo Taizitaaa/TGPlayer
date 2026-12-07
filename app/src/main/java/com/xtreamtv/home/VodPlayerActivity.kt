@@ -152,6 +152,7 @@ class VodPlayerActivity : AppCompatActivity() {
         backCb = object : OnBackPressedCallback(false) {
             override fun handleOnBackPressed() { if (playInfoOpen) closePlayInfo() else closeMenu() }
         }
+        findViewById<View>(R.id.tabInfo).isActivated = true      // aba "Info" destacada
         findViewById<View>(R.id.btnFromStart).setOnClickListener {
             player?.seekTo(0); closePlayInfo()
         }
