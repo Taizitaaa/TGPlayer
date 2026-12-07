@@ -3,14 +3,18 @@
 Player de IPTV para Android TV e celular, com a nova interface (menu Ao Vivo, Filmes e Séries).
 Aceita lista Xtream Codes, link M3U/M3U8 e arquivo M3U.
 
-## Gerar o APK pelo GitHub
-1. Crie um repositório no GitHub e envie todos os arquivos desta pasta, inclusive `.github`.
-2. Abra a aba **Actions**. O workflow **Build APK** roda sozinho a cada envio na branch `main`
-   (ou clique em **Run workflow**).
-3. Quando terminar (uns 5 a 8 minutos na primeira vez), abra a execução e baixe
-   **XtreamTV-debug-apk** em *Artifacts*. Dentro do zip está o `app-debug.apk`.
-4. Instale no aparelho. O APK antigo (`com.xtreamtv`) foi assinado com outra chave de debug:
-   desinstale o app antigo antes, senão o Android recusa a atualização.
+## Gerar o APK e atualizar pelo próprio app
+1. Crie um repositório **público** no GitHub e envie todos os arquivos desta pasta, inclusive `.github`.
+2. Em **Settings > Actions > General > Workflow permissions**, marque *Read and write permissions*.
+3. A cada envio na branch `main` o workflow **Build APK** compila e publica uma **Release** com o `XtreamTV.apk`.
+4. **Primeira instalação:** baixe o `XtreamTV.apk` da Release e instale. Como a chave de assinatura mudou
+   (agora é fixa), desinstale o app antigo **só desta vez**.
+5. **Daqui em diante:** o app avisa sozinho ao abrir quando há versão nova ("Atualizar" baixa e instala por cima,
+   mantendo perfis e listas). Para procurar na hora, segure o OK no botão **+** da barra lateral.
+   Na primeira atualização o Android pede para liberar "Instalar apps desconhecidos" para o Xtream TV.
+
+A chave (`app/xtreamtv-release.jks`) está no repositório de propósito, para o build funcionar sem configuração.
+Se o repositório for público, qualquer pessoa poderia assinar um APK com ela; para uso pessoal tudo bem.
 
 ## Estrutura
 - `app/src/main/java/com/xtreamtv/home/`: telas e lógica (HomeActivity, SourceActivity,

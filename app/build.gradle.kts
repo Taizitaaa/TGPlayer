@@ -11,8 +11,24 @@ android {
         applicationId = "com.xtreamtv"
         minSdk = 23
         targetSdk = 35
-        versionCode = 2
-        versionName = "2.0"
+        // No GitHub Actions o número sobe a cada build (VERSION_CODE); é com ele que o app sabe se há versão nova
+        val code = System.getenv("VERSION_CODE")?.toIntOrNull() ?: 3
+        versionCode = code
+        versionName = "2.0.$code"
+        // "dono/repositório" do GitHub: o Actions preenche sozinho; é de onde o app busca as atualizações
+        buildConfigField("String", "UPDATE_REPO", "\"${System.getenv("GITHUB_REPOSITORY") ?: ""}\"")
+    }
+
+    buildFeatures { buildConfig = true }
+
+    // Chave FIXA: todo build sai assinado igual, então o Android aceita atualizar por cima (sem desinstalar)
+    signingConfigs {
+        create("fixed") {
+            storeFile = file("xtreamtv-release.jks")
+            storePassword = "xtreamtv123"
+            keyAlias = "xtreamtv"
+            keyPassword = "xtreamtv123"
+        }
     }
 
     buildTypes {
@@ -21,8 +37,7 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            // assina com a chave de debug para o APK instalar direto (troque por sua chave para publicar)
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("fixed")
         }
     }
     compileOptions {

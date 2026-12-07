@@ -129,10 +129,14 @@ class HomeActivity : AppCompatActivity() {
             startActivity(Intent(this, ProfileActivity::class.java).putExtra("switch", true))
         }
 
-        // Ajustes = trocar de lista
+        // Ajustes = trocar de lista; segurar o OK = procurar atualização do app
         findViewById<View>(R.id.btnSettings).setOnClickListener {
             startActivity(Intent(this, SourceActivity::class.java))
         }
+        findViewById<View>(R.id.btnSettings).setOnLongClickListener {
+            Updater.check(this, manual = true); true
+        }
+        Updater.check(this)             // ao abrir o app: avisa se houver versão nova
     }
 
     // ---------- lista de categorias que desliza para dentro ----------
