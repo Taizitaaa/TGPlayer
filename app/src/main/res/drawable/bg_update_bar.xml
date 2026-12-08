@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Barra de atualização: trilho em pílula com contorno claro e preenchimento cinza por dentro -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:id="@android:id/background">
+        <shape android:shape="rectangle">
+            <solid android:color="#33FFFFFF" />
+            <stroke android:width="2dp" android:color="#E6FFFFFF" />
+            <corners android:radius="20dp" />
+        </shape>
+    </item>
+    <item android:id="@android:id/progress"
+        android:top="5dp" android:bottom="5dp" android:left="5dp" android:right="5dp">
+        <clip>
+            <shape android:shape="rectangle">
+                <solid android:color="#FFD0D0D0" />
+                <corners android:radius="16dp" />
+            </shape>
+        </clip>
+    </item>
+</layer-list>

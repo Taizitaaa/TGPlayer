@@ -92,8 +92,31 @@ object Updater {
             }
             return
         }
-        val dialog = AlertDialog.Builder(activity).setTitle("Baixando atualização")
-            .setMessage("0%").setCancelable(false).show()
+        val d = activity.resources.displayMetrics.density
+        val title = android.widget.TextView(activity).apply {
+            text = "Baixando atualização..."; textSize = 14f; letterSpacing = 0.25f
+            gravity = android.view.Gravity.CENTER; setTextColor(0xFFCCCCCC.toInt())
+        }
+        val bar = android.widget.ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 100; isIndeterminate = false; progress = 0
+            progressDrawable = androidx.core.content.ContextCompat.getDrawable(activity, com.xtreamtv.R.drawable.bg_update_bar)
+            layoutParams = android.widget.LinearLayout.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, (30 * d).toInt())
+                .apply { topMargin = (16 * d).toInt() }
+        }
+        val label = android.widget.TextView(activity).apply {
+            text = "Conectando…"; textSize = 13f; gravity = android.view.Gravity.CENTER
+            setTextColor(0xFFB3B3B3.toInt())
+            layoutParams = android.widget.LinearLayout.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                android.view.ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = (10 * d).toInt() }
+        }
+        val box = android.widget.LinearLayout(activity).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            val p = (28 * d).toInt(); setPadding(p, (24 * d).toInt(), p, (22 * d).toInt())
+            minimumWidth = (420 * d).toInt()
+            addView(title); addView(bar); addView(label)
+        }
+        val dialog = AlertDialog.Builder(activity).setView(box).setCancelable(false).show()
+        fun mb(b: Long) = String.format(java.util.Locale.US, "%.1f", b / 1048576.0).replace('.', ',')
         (activity as LifecycleOwner).lifecycleScope.launch {
             val file = withContext(Dispatchers.IO) {
                 try {
@@ -112,7 +135,15 @@ object Updater {
                                     o.write(buf, 0, n); done += n
                                     if (total > 0) {
                                         val pct = (done * 100 / total).toInt()
-                                        if (pct != last) { last = pct; activity.runOnUiThread { dialog.setMessage("$pct%") } }
+                                        if (pct != last) {
+                                            last = pct
+                                            activity.runOnUiThread {
+                                                bar.progress = pct
+                                                label.text = "$pct%   ·   ${mb(done)} de ${mb(total)} MB"
+                                            }
+                                        }
+                                    } else if (done / 262144 != (done - n) / 262144) {      // tamanho desconhecido: só mostra quanto já veio
+                                        activity.runOnUiThread { label.text = "${mb(done)} MB baixados"; bar.progress = ((done / 262144) % 100).toInt() }
                                     }
                                 }
                             }
@@ -122,9 +153,10 @@ object Updater {
                     out
                 } catch (e: Exception) { null }
             }
-            dialog.dismiss()
-            if (file == null) { toast(activity, "Falha ao baixar a atualização."); return@launch }
+            if (file == null) { dialog.dismiss(); toast(activity, "Falha ao baixar a atualização."); return@launch }
+            bar.progress = 100; label.text = "Preparando a instalação…"; title.text = "Instalando..." 
             install(activity, file)
+            dialog.dismiss()
         }
     }
 
