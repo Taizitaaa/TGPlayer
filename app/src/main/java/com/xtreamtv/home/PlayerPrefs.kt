@@ -29,4 +29,9 @@ class PlayerPrefs(ctx: Context) {
     var scrubFrames: Boolean
         get() = sp.getBoolean("scrub_frames", false)
         set(v) = sp.edit().putBoolean("scrub_frames", v).apply()
+
+    /** Mostra o elenco (com foto, quando há) no painel grande do topo. */
+    var showCast: Boolean
+        get() = sp.getBoolean("show_cast", true)
+        set(v) = sp.edit().putBoolean("show_cast", v).apply()
 }

@@ -20,7 +20,10 @@ import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.recyclerview.widget.SimpleItemAnimator
-import coil.load
+import coil3.load
+import coil3.request.ImageRequest
+import coil3.request.SuccessResult
+import coil3.request.crossfade
 import com.xtreamtv.R
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -55,20 +58,40 @@ class HomeActivity : AppCompatActivity() {
     private var epgJob: kotlinx.coroutines.Job? = null
     private var pendingFocus: HomeItem? = null
     private var shownFocus: HomeItem? = null
+    private var infoJob: kotlinx.coroutines.Job? = null
+    private val prefs by lazy { PlayerPrefs(this) }
+    private val detailCast by lazy { CastStrip(findViewById(R.id.detailCast)) }
+    private val heroCast by lazy { CastStrip(findViewById(R.id.heroCast), 5) }
+
     private val applyFocus = Runnable {
         val item = pendingFocus ?: return@Runnable
         if (item === shownFocus) return@Runnable
         shownFocus = item
         findViewById<TextView>(R.id.txtGenres).text = item.subtitle
         findViewById<TextView>(R.id.txtTitle).text = item.title
-        findViewById<TextView>(R.id.txtDesc).text = item.description
+        // sinopse e elenco: o que o item já traz agora; o resto chega do servidor/TMDB quando o foco assenta
+        findViewById<TextView>(R.id.txtDesc).text = item.description.takeIf { !it.startsWith("Nota ") }.orEmpty()
+        detailCast.bind(emptyList(), false)
         // guia de programação (EPG) dos canais ao vivo
         epgJob?.cancel()
+        infoJob?.cancel()
         val ref = item.payload as? StreamRef
         if (currentTab == 0 && ref != null && ref.epgId.isNotBlank()) {
             epgJob = lifecycleScope.launch {
                 val epg = repo?.nowNext(ref) ?: return@launch
                 if (shownFocus === item) findViewById<TextView>(R.id.txtDesc).text = epg.text()
+            }
+        } else if (currentTab == 1 || currentTab == 2) {
+            infoJob = lifecycleScope.launch {
+                kotlinx.coroutines.delay(350)            // passagem rápida pelos cards não dispara rede
+                Synopsis.request(repo, item) { info ->
+                    if (shownFocus !== item || info == null) return@request
+                    findViewById<TextView>(R.id.txtGenres).text =
+                        listOfNotNull(item.subtitle.takeIf { it.isNotBlank() }, Synopsis.meta(info).takeIf { it.isNotBlank() }).joinToString("  ·  ")
+                    findViewById<TextView>(R.id.txtDesc).text =
+                        info.plot.ifBlank { item.description.takeIf { !it.startsWith("Nota ") }.orEmpty().ifBlank { "Sem sinopse disponível." } }
+                    detailCast.bind(CastStrip.membersOf(info), prefs.showCast)
+                }
             }
         }
     }
@@ -98,7 +121,7 @@ class HomeActivity : AppCompatActivity() {
         gridList.setHasFixedSize(true)
         gridList.setItemViewCacheSize(12)
         gridList.recycledViewPool.setMaxRecycledViews(0, 36)
-        gridAdapter = PosterAdapter(RowStyle.POSTER, ::onItemFocused, ::onItemClicked, ::loadSynopsis)
+        gridAdapter = PosterAdapter(RowStyle.POSTER, ::onItemFocused, ::onItemClicked)
         gridList.adapter = gridAdapter
         val gap = (22 * resources.displayMetrics.density).toInt()
         gridList.addItemDecoration(object : RecyclerView.ItemDecoration() {
@@ -228,6 +251,7 @@ class HomeActivity : AppCompatActivity() {
     /** Com o trailer tocando, o degradê e o texto ficam mais leves para o vídeo aparecer. */
     private fun fadeOutHeroText() {
         findViewById<View>(R.id.heroFade).animate().alpha(0.7f).setDuration(400).start()
+        findViewById<View>(R.id.heroCast).animate().alpha(0f).setDuration(300).start()   // o vídeo aparece inteiro
     }
 
     private fun onHeroFocus(inHero: Boolean) {
@@ -289,6 +313,7 @@ class HomeActivity : AppCompatActivity() {
         uiHandler.removeCallbacks(trailerStart)
         if (trailer.isActive) trailer.stop()
         findViewById<View>(R.id.heroFade).animate().alpha(1f).setDuration(250).start()
+        findViewById<View>(R.id.heroCast).animate().alpha(1f).setDuration(250).start()
     }
 
     private fun startHeroTicker() {
@@ -377,7 +402,34 @@ class HomeActivity : AppCompatActivity() {
         findViewById<TextView>(R.id.heroDesc).text =
             info?.plot?.takeIf { it.isNotBlank() } ?: item.description
         val img = info?.backdrop?.takeIf { it.isNotBlank() } ?: item.imageUrl
-        findViewById<ImageView>(R.id.heroImage).load(img) { crossfade(350) }
+        val iv = findViewById<ImageView>(R.id.heroImage)
+        iv.scaleType = ImageView.ScaleType.MATRIX
+        iv.load(img) {
+            crossfade(350)
+            listener(object : ImageRequest.Listener {
+                override fun onSuccess(request: ImageRequest, result: SuccessResult) =
+                    fitHeroImage(iv, result.image.width, result.image.height)
+            })
+        }
+        heroCast.bind(CastStrip.membersOf(info), prefs.showCast)
+    }
+
+    /**
+     * Mostra a imagem do destaque inteira, sem cortar rosto nem título: ajusta pela altura e encosta
+     * à direita (o degradê esconde a emenda do lado do texto). Só corta se a imagem for mais larga que a caixa.
+     */
+    private fun fitHeroImage(iv: ImageView, imgW: Int, imgH: Int) {
+        iv.post {
+            val vw = iv.width.toFloat(); val vh = iv.height.toFloat()
+            val dw = imgW.toFloat(); val dh = imgH.toFloat()
+            if (vw <= 0f || vh <= 0f || dw <= 0f || dh <= 0f) return@post
+            val scale = vh / dh                                   // altura inteira
+            val w = dw * scale
+            val m = android.graphics.Matrix()
+            m.setScale(scale, scale)
+            m.postTranslate(if (w >= vw) (vw - w) / 2f else vw - w, 0f)   // encostada à direita (centralizada se transbordar)
+            iv.imageMatrix = m
+        }
     }
 
     /** Início: destaque + fileiras (continuar assistindo, filmes e séries novos, algumas categorias). */
@@ -392,6 +444,7 @@ class HomeActivity : AppCompatActivity() {
             if (snap != null) {
                 applyHome(listOfNotNull(resumeRow()), snap.hero)
                 snapshotShown = true
+                findViewById<View>(R.id.loading).visibility = View.GONE
             }   // sem tela de "carregando": o catálogo chega em segundo plano
         }
         lifecycleScope.launch {
@@ -407,8 +460,8 @@ class HomeActivity : AppCompatActivity() {
                 Toast.makeText(this@HomeActivity, "Lista grande demais para a memória deste aparelho.", Toast.LENGTH_LONG).show()
                 emptyList<HomeRow>() to emptyList<HomeRow>()
             }
-            findViewById<View>(R.id.loading).visibility = View.GONE
             if (currentTab != HOME) return@launch
+            findViewById<View>(R.id.loading).visibility = View.GONE
             val rows = homeRows()
             if (movies.isEmpty() && series.isEmpty()) {
                 if (!snapshotShown) {
@@ -444,7 +497,7 @@ class HomeActivity : AppCompatActivity() {
         this.rows = rows
         catAdapter = null
         catList.adapter = null
-        rowsAdapter = RowsAdapter(rows, ::onItemFocused, ::onItemClicked, ::loadSynopsis)
+        rowsAdapter = RowsAdapter(rows, ::onItemFocused, ::onItemClicked)
         rowsList.adapter = rowsAdapter
         rowsList.visibility = View.VISIBLE
         gridList.visibility = View.GONE
@@ -553,11 +606,13 @@ class HomeActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         updateProfileButton()
+        if (currentTab >= 0) applyContentTop()          // opção "Mostrar elenco" pode ter mudado nas configurações
         val cfg = store.load()
         if (cfg == null) {
             // sem lista: não força a tela de lista; mostra um aviso e deixa a pessoa decidir
             showEmpty(true)
             if (loadedCfg != null) {           // a lista foi removida: limpa o que estava na tela
+                lifecycleScope.launch(kotlinx.coroutines.Dispatchers.Default) { CatalogRefreshWorker.cancel(this@HomeActivity) }
                 loadedCfg = null
                 repo = null
                 live.reset()
@@ -574,6 +629,7 @@ class HomeActivity : AppCompatActivity() {
         }
         if (cfg != loadedCfg) {            // primeira vez, lista ou perfil trocados
             loadedCfg = cfg
+            lifecycleScope.launch(kotlinx.coroutines.Dispatchers.Default) { CatalogRefreshWorker.schedule(this@HomeActivity) }
             repo = ContentRepository(applicationContext, cfg)
             watchProgress(repo!!)
             SearchActivity.repo = repo         // a busca reaproveita o catálogo já em memória
@@ -598,6 +654,15 @@ class HomeActivity : AppCompatActivity() {
         }
     }
 
+    /** Onde começam as fileiras/grade: abaixo do destaque (Início) ou do painel de sinopse e elenco. */
+    private fun applyContentTop() {
+        val d = resources.displayMetrics.density
+        val top = if (currentTab == HOME) 290 else if (prefs.showCast) 250 else 192
+        (rowsList.layoutParams as FrameLayout.LayoutParams).topMargin = (top * d).toInt()
+        (gridList.layoutParams as FrameLayout.LayoutParams).topMargin = ((top - 20) * d).toInt()
+        rowsList.requestLayout(); gridList.requestLayout()
+    }
+
     private fun selectTab(i: Int) {
         if (i == currentTab) return
         if (repo == null) return              // sem lista não há o que mostrar
@@ -607,9 +672,9 @@ class HomeActivity : AppCompatActivity() {
         heroBox.visibility = View.GONE
         stopHeroTicker()
         stopTrailer()
-        val top = if (i == HOME) 290 else 196
-        (rowsList.layoutParams as FrameLayout.LayoutParams).topMargin = (top * resources.displayMetrics.density).toInt()
-        rowsList.requestLayout()
+        applyContentTop()
+        // enquanto a lista não chega a tela não pode ficar vazia: spinner + progresso (Filmes 50%  Séries 100%)
+        findViewById<View>(R.id.loading).visibility = View.VISIBLE
         if (i == 0 || i == HOME) {
             // Canais: o painel ao vivo ocupa a página principal no lugar das fileiras
             // Início: o destaque aparece quando o catálogo chega
@@ -668,8 +733,8 @@ class HomeActivity : AppCompatActivity() {
                 Toast.makeText(this@HomeActivity, "Erro ao carregar: ${e.message}", Toast.LENGTH_LONG).show()
                 emptyList()
             }
-            findViewById<View>(R.id.loading).visibility = View.GONE
             if (tab != currentTab) return@launch          // resposta de aba antiga
+            findViewById<View>(R.id.loading).visibility = View.GONE
             if (rows.isEmpty()) {
                 val what = listOf("canais", "filmes", "séries")[tab]
                 Toast.makeText(this@HomeActivity, "Esta lista não tem $what.", Toast.LENGTH_SHORT).show()
@@ -683,7 +748,7 @@ class HomeActivity : AppCompatActivity() {
         // trocar o adapter derruba o foco; guarda se ele estava no conteúdo para devolver depois
         val hadFocus = currentFocus?.let { inContent(it) } == true
         this.rows = rows
-        rowsAdapter = RowsAdapter(overview, ::onItemFocused, ::onItemClicked, ::loadSynopsis)
+        rowsAdapter = RowsAdapter(overview, ::onItemFocused, ::onItemClicked)
         rowsList.adapter = rowsAdapter
         if (hadFocus && currentTab != 0) rowsList.post { if (currentFocus == null) recoverFocus() }
 
@@ -781,6 +846,7 @@ class HomeActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         uiHandler.removeCallbacks(applyFocus)
+        infoJob?.cancel()
         uiHandler.removeCallbacks(trailerStart)
         uiHandler.removeCallbacks(trailerTimeout)
         stopHeroTicker()
@@ -802,10 +868,6 @@ class HomeActivity : AppCompatActivity() {
     }
 
     /** Sinopse do card aberto (só filmes e séries; canais ao vivo não têm). */
-    private fun loadSynopsis(item: HomeItem, cb: (String, String) -> Unit) {
-        if (currentTab == 0) return
-        Synopsis.request(repo, item, cb)
-    }
 
     private fun play(item: HomeItem, url: String, startMs: Long, tab: Int = currentTab) {
         startActivity(VodPlayerActivity.intent(this, item, url, tab, startMs))

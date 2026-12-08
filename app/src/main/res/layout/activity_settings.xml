@@ -46,6 +46,17 @@
         <TextView android:id="@+id/btnSaveTmdb" style="@style/PbButton"
             android:layout_marginTop="12dp" android:text="Salvar chave" />
 
+        <!-- Elenco -->
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginTop="24dp" android:text="Elenco"
+            android:textColor="@color/pb_ink" android:textSize="15sp" android:textStyle="bold" />
+        <TextView android:id="@+id/btnCast" style="@style/PbButton"
+            android:layout_marginTop="8dp" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="Mostra o elenco no painel do topo. As fotos vêm do TMDB: sem a chave acima aparecem só os nomes."
+            android:textColor="@color/pb_muted" android:textSize="11sp" />
+
         <!-- Lista -->
         <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:layout_marginTop="24dp" android:text="Lista"

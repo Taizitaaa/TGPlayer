@@ -54,10 +54,7 @@ class SearchActivity : AppCompatActivity() {
         txtInfo = findViewById(R.id.txtInfo)
         resultsList = findViewById(R.id.results)
 
-        adapter = PosterAdapter(RowStyle.POSTER, onFocus = {}, onClick = ::open, synopsis = { item, cb ->
-            // canais ao vivo não têm sinopse
-            if (shown[item.id]?.tab != 0) Synopsis.request(repo, shown[item.id]?.item ?: item, cb)
-        })
+        adapter = PosterAdapter(RowStyle.POSTER, onFocus = {}, onClick = ::open)
         resultsList.layoutManager = GridLayoutManager(this, 7)
         resultsList.adapter = adapter
         val gap = (22 * resources.displayMetrics.density).toInt()

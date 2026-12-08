@@ -7,7 +7,7 @@ import kotlinx.coroutines.launch
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Sinopse sob demanda para o card que abre ao receber o foco.
+ * Detalhes sob demanda (sinopse, elenco...) do item em foco, mostrados no painel grande do topo.
  * Filmes da lista só trazem a nota; a sinopse vem de get_vod_info / get_series_info (e do TMDB, se houver chave).
  * Guarda em memória o que já buscou, então voltar ao mesmo card é instantâneo.
  */
@@ -23,9 +23,9 @@ object Synopsis {
     }
 
     /** Chama [cb] (na thread principal) com a linha de informações e a sinopse. Itens sem fonte de detalhes não chamam nada. */
-    fun request(repo: ContentRepository?, item: HomeItem, cb: (meta: String, plot: String) -> Unit) {
+    fun request(repo: ContentRepository?, item: HomeItem, cb: (VodInfo?) -> Unit) {
         val key = keyOf(item) ?: return
-        cache[key]?.let { cb(meta(it), it.plot); return }
+        cache[key]?.let { cb(it); return }
         val r = repo ?: return
         if (!asked.add(key)) return                        // já está buscando; o próximo foco no card usa o cache
         scope.launch {
@@ -37,11 +37,12 @@ object Synopsis {
                 }
             } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Throwable) { null }
             asked.remove(key)
-            if (info != null) { cache[key] = info; cb(meta(info), info.plot) } else cb("", "")
+            if (info != null) cache[key] = info
+            cb(info)
         }
     }
 
-    private fun meta(i: VodInfo): String = listOfNotNull(
+    fun meta(i: VodInfo): String = listOfNotNull(
         i.year.takeIf { it.isNotBlank() },
         if (i.seasons > 0) (if (i.seasons == 1) "1 temporada" else "${i.seasons} temporadas") else i.duration.takeIf { it.isNotBlank() },
         i.rating.takeIf { it.isNotBlank() }?.let { "★ $it" }

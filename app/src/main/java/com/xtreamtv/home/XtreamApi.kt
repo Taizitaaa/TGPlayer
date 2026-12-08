@@ -512,8 +512,10 @@ data class VodInfo(
     val ageRating: String = "",     // classificação indicativa: "L", "12", "16"...
     val backdrop: String = "",      // imagem promocional horizontal, se houver
     val trailer: String = "",       // id do vídeo do trailer no YouTube, se houver
-    val seasons: Int = 0            // número de temporadas (séries)
+    val seasons: Int = 0,           // número de temporadas (séries)
+    val castList: List<CastMember> = emptyList()   // elenco com foto (vem do TMDB)
 )
+data class CastMember(val name: String, val photo: String = "")
 data class StreamRef(val url: String, val epgId: String = "")
 data class SeriesRef(val seriesId: String, val episodes: List<Episode> = emptyList())
 data class Episode(

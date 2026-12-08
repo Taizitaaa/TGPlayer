@@ -18,3 +18,6 @@
 
 # trailer do destaque: o WebView chama estes métodos pelo nome
 -keepclassmembers class com.xtreamtv.home.HeroTrailer$Bridge { @android.webkit.JavascriptInterface <methods>; }
+
+# WorkManager: o worker é criado por reflexão pelo nome da classe
+-keep class * extends androidx.work.ListenableWorker { <init>(android.content.Context, androidx.work.WorkerParameters); }

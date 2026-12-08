@@ -76,28 +76,35 @@
             android:contentDescription="Configurações" android:src="@drawable/ic_settings" />
     </LinearLayout>
 
-    <!-- Detalhes do item em foco -->
+    <!-- Painel grande do topo (Filmes e Séries): título, sinopse e elenco do item em foco -->
     <LinearLayout
         android:id="@+id/detailBox"
-        android:layout_width="400dp"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_gravity="top|end"
-        android:layout_marginTop="76dp"
+        android:layout_gravity="top|start"
+        android:layout_marginStart="76dp"
+        android:layout_marginTop="54dp"
         android:layout_marginEnd="24dp"
         android:orientation="vertical">
 
         <TextView android:id="@+id/txtGenres" android:layout_width="wrap_content"
-            android:layout_height="wrap_content" android:textColor="#B3B3B3" android:textSize="12sp" />
+            android:layout_height="wrap_content" android:ellipsize="end" android:maxLines="1"
+            android:textColor="#B3B3B3" android:textSize="12sp" />
 
         <TextView android:id="@+id/txtTitle" android:layout_width="match_parent"
             android:layout_height="wrap_content" android:layout_marginTop="4dp"
-            android:ellipsize="end" android:maxLines="2"
-            android:textColor="@color/pb_ink" android:textSize="28sp" android:textStyle="bold" />
+            android:ellipsize="end" android:maxLines="1"
+            android:textColor="@color/pb_ink" android:textSize="26sp" android:textStyle="bold" />
 
-        <TextView android:id="@+id/txtDesc" android:layout_width="match_parent"
+        <TextView android:id="@+id/txtDesc" android:layout_width="wrap_content"
+            android:layout_height="wrap_content" android:layout_marginTop="6dp"
+            android:ellipsize="end" android:lineSpacingMultiplier="1.15" android:maxLines="3"
+            android:maxWidth="640dp"
+            android:textColor="#D0D0D0" android:textSize="13sp" />
+
+        <LinearLayout android:id="@+id/detailCast" android:layout_width="wrap_content"
             android:layout_height="wrap_content" android:layout_marginTop="8dp"
-            android:ellipsize="end" android:lineSpacingMultiplier="1.15" android:maxLines="4"
-            android:textColor="#B3B3B3" android:textSize="12sp" />
+            android:orientation="horizontal" android:visibility="gone" />
     </LinearLayout>
 
     <!-- Início: destaque principal à esquerda (grande) + miniaturas "a seguir" à direita -->
@@ -202,6 +209,17 @@
                     android:ellipsize="end" android:maxLines="2"
                     android:textColor="@color/pb_muted" android:textSize="10sp" android:visibility="gone" />
             </LinearLayout>
+
+            <!-- elenco com foto (lado direito do destaque) -->
+            <LinearLayout
+                android:id="@+id/heroCast"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="bottom|end"
+                android:layout_marginEnd="14dp"
+                android:layout_marginBottom="30dp"
+                android:orientation="horizontal"
+                android:visibility="gone" />
 
             <LinearLayout
                 android:id="@+id/heroDots"

@@ -25,7 +25,7 @@ import android.widget.ProgressBar
 import android.widget.TextView
 import androidx.lifecycle.lifecycleScope
 import androidx.media3.common.VideoSize
-import coil.load
+import coil3.load
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import androidx.annotation.OptIn

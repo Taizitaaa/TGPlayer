@@ -41,13 +41,14 @@ object Tmdb {
 
     private const val API = "https://api.themoviedb.org/3"
     private const val IMG = "https://image.tmdb.org/t/p/w1280"
+    private const val FACE = "https://image.tmdb.org/t/p/w185"
 
     /** Devolve [base] com os campos vazios preenchidos pelo TMDB (ou só os do TMDB se [base] for nulo). */
     suspend fun enrich(base: VodInfo?, title: String, isSeries: Boolean): VodInfo? {
         if (!enabled || title.isBlank()) return base
         // já está completo: não gasta rede
         if (base != null && base.trailer.isNotBlank() && base.plot.isNotBlank() && base.ageRating.isNotBlank() &&
-            base.backdrop.isNotBlank() && (!isSeries || base.seasons > 0)) return base
+            base.backdrop.isNotBlank() && base.castList.isNotEmpty() && (!isSeries || base.seasons > 0)) return base
         val (name, yearInTitle) = clean(title)
         val ck = (if (isSeries) "s|" else "m|") + name.lowercase() + "|" + (base?.year?.ifBlank { yearInTitle } ?: yearInTitle)
         if (ck in misses) return base
@@ -67,7 +68,8 @@ object Tmdb {
             rating = pick(a.rating, t.rating), duration = pick(a.duration, t.duration),
             ageRating = pick(a.ageRating, t.ageRating), backdrop = pick(a.backdrop, t.backdrop),
             trailer = pick(a.trailer, t.trailer), seasons = if (a.seasons > 0) a.seasons else t.seasons,
-            cast = pick(a.cast, t.cast), director = pick(a.director, t.director)
+            cast = pick(a.cast, t.cast), director = pick(a.director, t.director),
+            castList = a.castList.ifEmpty { t.castList }
         )
     }
 
@@ -117,7 +119,7 @@ object Tmdb {
         val id = hit.optInt("id", 0).takeIf { it > 0 } ?: return null
         val d = get("/$kind/$id",
             "language" to "pt-BR",
-            "append_to_response" to if (series) "videos,content_ratings" else "videos,release_dates",
+            "append_to_response" to if (series) "videos,content_ratings,credits" else "videos,release_dates,credits",
             "include_video_language" to "pt,en,null"
         ) ?: return null
 
@@ -134,8 +136,19 @@ object Tmdb {
             ageRating = ageBr(d, series),
             backdrop = d.optString("backdrop_path").takeIf { it.startsWith("/") }?.let { IMG + it } ?: "",
             trailer = trailerId(d.optJSONObject("videos")?.optJSONArray("results")),
-            seasons = if (series) d.optInt("number_of_seasons", 0) else 0
+            seasons = if (series) d.optInt("number_of_seasons", 0) else 0,
+            castList = castOf(d.optJSONObject("credits")?.optJSONArray("cast"))
         )
+    }
+
+    /** Os 10 primeiros do elenco, com foto quando o TMDB tem. */
+    private fun castOf(list: org.json.JSONArray?): List<CastMember> {
+        if (list == null) return emptyList()
+        return (0 until minOf(list.length(), 10)).mapNotNull { i ->
+            val c = list.getJSONObject(i)
+            val name = c.optString("name").trim().takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+            CastMember(name, c.optString("profile_path").takeIf { it.startsWith("/") }?.let { FACE + it } ?: "")
+        }
     }
 
     /** Melhor vídeo do YouTube: trailer oficial em português, depois em inglês, depois teaser. */

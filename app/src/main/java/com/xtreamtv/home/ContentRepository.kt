@@ -181,6 +181,21 @@ class ContentRepository(private val ctx: Context, private val cfg: SourceConfig)
         }
     }
 
+    /**
+     * Para o WorkManager: baixa de novo as três abas (uma por vez, para não estourar a memória da TV)
+     * e guarda no disco. Devolve false se alguma aba falhou (o WorkManager tenta de novo mais tarde).
+     */
+    suspend fun refreshAll(): Boolean {
+        var ok = true
+        for (tab in intArrayOf(1, 2, 0)) {
+            val fresh = runCatching { refreshLock.withLock { build(tab, staleOk = false) } }.getOrNull()
+            if (fresh.isNullOrEmpty()) { ok = false; continue }
+            rowsCache[tab] = fresh
+            saveCatalog(tab, fresh)
+        }
+        return ok
+    }
+
     /** Carrega as outras abas enquanto a pessoa navega, para a troca de aba ser instantânea. */
     fun prefetch(vararg tabs: Int) {
         scope.launch {

@@ -32,6 +32,12 @@ class SettingsActivity : AppCompatActivity() {
             }
         }
 
+        val prefs = PlayerPrefs(this)
+        val btnCast = findViewById<TextView>(R.id.btnCast)
+        fun castLabel() { btnCast.text = "Mostrar elenco: " + if (prefs.showCast) "Ligado" else "Desligado" }
+        castLabel()
+        btnCast.setOnClickListener { prefs.showCast = !prefs.showCast; castLabel() }
+
         findViewById<TextView>(R.id.btnSaveTmdb).setOnClickListener { saveTmdb() }
         findViewById<TextView>(R.id.btnChangeList).setOnClickListener {
             startActivity(Intent(this, SourceActivity::class.java))
