@@ -50,7 +50,7 @@ object HomeSnapshot {
         }
         val ha = o.getJSONArray("hero")
         val hero = (0 until ha.length()).mapNotNull { parse(ha.getJSONObject(it)) }
-        if (rows.isEmpty()) null else Data(rows, hero)
+        if (hero.isEmpty()) null else Data(rows, hero)
     }.getOrNull()
 
     private fun item(it: HomeItem): JSONObject? {

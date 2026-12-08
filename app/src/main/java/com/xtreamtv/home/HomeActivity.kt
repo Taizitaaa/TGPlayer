@@ -193,12 +193,6 @@ class HomeActivity : AppCompatActivity() {
 
     private fun setupHero() {
         roundCorners(heroMain, 12f)                         // cantos levemente arredondados
-        val side = findViewById<android.widget.LinearLayout>(R.id.heroSide)
-        repeat(SIDE_COUNT) {
-            val t = layoutInflater.inflate(R.layout.item_hero_side, side, false)
-            roundCorners(t, 10f)
-            side.addView(t)
-        }
         findViewById<View>(R.id.heroPlay).setOnClickListener {
             val item = heroItems.getOrNull(heroIndex) ?: return@setOnClickListener
             val ref = item.payload as? StreamRef
@@ -216,7 +210,13 @@ class HomeActivity : AppCompatActivity() {
                 showHero((heroIndex + 1) % heroItems.size); true
             } else false
         }
-        trailer.onPlaying = { fadeOutHeroText() }
+        trailer.onPlaying = {
+            trailerPlaying = true
+            uiHandler.removeCallbacks(trailerTimeout)
+            heroHint(null)
+            fadeOutHeroText()
+        }
+        trailer.onFailed = { heroHint("Trailer indisponível (o dono do vídeo não permite exibir aqui).") }
     }
 
     /** Com o trailer tocando, o degradê e o texto ficam mais leves para o vídeo aparecer. */
@@ -244,11 +244,41 @@ class HomeActivity : AppCompatActivity() {
     private fun startTrailer() {
         if (!heroFocused || currentTab != HOME) return
         val item = heroItems.getOrNull(heroIndex) ?: return
-        val id = heroInfos[heroKey(item)]?.trailer.orEmpty()
-        if (id.isNotBlank()) trailer.play(id)
+        val info = heroInfos[heroKey(item)]
+        val id = info?.trailer.orEmpty()
+        when {
+            id.isNotBlank() -> {
+                heroHint("Carregando trailer…")
+                trailer.play(id)
+                uiHandler.removeCallbacks(trailerTimeout)
+                uiHandler.postDelayed(trailerTimeout, TRAILER_TIMEOUT_MS)
+            }
+            // sem trailer: diz o motivo em vez de ficar parado sem explicação
+            info != null -> heroHint(
+                if (Tmdb.enabled) "Sem trailer disponível para este título."
+                else "A lista não traz trailer. Coloque a chave do TMDB ao adicionar a lista para ver trailers."
+            )
+            !Tmdb.enabled && !heroInfos.containsKey(heroKey(item)) -> Unit      // ainda pedindo as informações
+            else -> Unit
+        }
+    }
+
+    private val trailerTimeout = Runnable {
+        if (heroFocused && trailer.isActive && !trailerPlaying) heroHint("Trailer indisponível (o YouTube não liberou este vídeo).")
+    }
+    private var trailerPlaying = false
+
+    private fun heroHint(text: String?) {
+        findViewById<TextView>(R.id.heroHint).apply {
+            this.text = text.orEmpty()
+            visibility = if (text.isNullOrBlank()) View.GONE else View.VISIBLE
+        }
     }
 
     private fun stopTrailer() {
+        uiHandler.removeCallbacks(trailerTimeout)
+        trailerPlaying = false
+        heroHint(null)
         uiHandler.removeCallbacks(trailerStart)
         if (trailer.isActive) trailer.stop()
         findViewById<View>(R.id.heroFade).animate().alpha(1f).setDuration(250).start()
@@ -290,7 +320,6 @@ class HomeActivity : AppCompatActivity() {
         findViewById<TextView>(R.id.heroTitle).text = item.title
         findViewById<TextView>(R.id.heroPlay).text = if (item.isSeries) "\u25B6  Ver episódios" else "\u25B6  Assistir"
         bindHero(item, if (heroInfos.containsKey(key)) heroInfos[key] else null)
-        bindHeroSide(i)
         // pontinhos: o atual fica mais largo e brilhante
         val dots = findViewById<android.widget.LinearLayout>(R.id.heroDots)
         for (k in 0 until dots.childCount) {
@@ -315,21 +344,6 @@ class HomeActivity : AppCompatActivity() {
                 }
             }
         } else scheduleTrailer()
-    }
-
-    /** Miniaturas "a seguir": os próximos itens do destaque. */
-    private fun bindHeroSide(current: Int) {
-        val side = findViewById<android.widget.LinearLayout>(R.id.heroSide)
-        val n = heroItems.size
-        for (k in 0 until side.childCount) {
-            val t = side.getChildAt(k)
-            val next = if (n > 1 && k < n - 1) heroItems[(current + 1 + k) % n] else null
-            t.visibility = if (next == null) View.INVISIBLE else View.VISIBLE
-            if (next == null) continue
-            val img = heroInfos[heroKey(next)]?.backdrop?.takeIf { it.isNotBlank() } ?: next.imageUrl
-            t.findViewById<ImageView>(R.id.sideImage).load(img) { crossfade(250) }
-            t.findViewById<TextView>(R.id.sideTitle).text = next.title
-        }
     }
 
     private fun bindHero(item: HomeItem, info: VodInfo?) {
@@ -369,7 +383,7 @@ class HomeActivity : AppCompatActivity() {
             // catálogo ainda não está em memória: mostra a cópia da última vez na hora e segue carregando
             val snap = HomeSnapshot.load(this, cfg, profile)
             if (snap != null) {
-                applyHome(listOfNotNull(resumeRow()) + snap.rows, snap.hero)
+                applyHome(listOfNotNull(resumeRow()), snap.hero)
                 snapshotShown = true
             } else findViewById<View>(R.id.loading).visibility = View.VISIBLE
         }
@@ -388,8 +402,8 @@ class HomeActivity : AppCompatActivity() {
             }
             findViewById<View>(R.id.loading).visibility = View.GONE
             if (currentTab != HOME) return@launch
-            val rows = homeRows(movies, series)
-            if (rows.isEmpty()) {
+            val rows = homeRows()
+            if (movies.isEmpty() && series.isEmpty()) {
                 if (!snapshotShown) {
                     Toast.makeText(this@HomeActivity, "Esta lista não tem filmes nem séries.", Toast.LENGTH_SHORT).show()
                     heroBox.visibility = View.GONE
@@ -404,8 +418,7 @@ class HomeActivity : AppCompatActivity() {
             val hero = mix.filter { !it.imageUrl.isNullOrBlank() }.ifEmpty { mix }.take(HERO_COUNT * 2)
 
             // guarda a cópia para a próxima abertura (fora da thread principal)
-            val keep = rows.filter { it.style != RowStyle.CARD }
-            lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) { HomeSnapshot.save(this@HomeActivity, cfg, profile, keep, hero) }
+            lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) { HomeSnapshot.save(this@HomeActivity, cfg, profile, emptyList(), hero) }
 
             // se a pessoa já está navegando pela cópia, não troca a tela debaixo do foco dela
             val f = currentFocus
@@ -433,23 +446,14 @@ class HomeActivity : AppCompatActivity() {
         fadeIn(heroBox)
     }
 
-    private fun homeRows(movies: List<HomeRow>, series: List<HomeRow>): List<HomeRow> {
-        val xtream = loadedCfg?.type == SourceType.XTREAM
-        val out = ArrayList<HomeRow>()
-        resumeRow()?.let { out += it }
-        movies.firstOrNull()?.let { out += if (xtream) it.copy(title = "Filmes", highlight = "adicionados recentemente") else it }
-        series.firstOrNull()?.let { out += if (xtream) it.copy(title = "Séries", highlight = "adicionadas recentemente") else it }
-        val mo = movies.drop(1).take(3)
-        val se = series.drop(1).take(3)
-        for (k in 0 until maxOf(mo.size, se.size)) { mo.getOrNull(k)?.let { x -> out.add(x) }; se.getOrNull(k)?.let { x -> out.add(x) } }
-        return out
-    }
+    /** Início: só o "Continuar assistindo" (com a barra de progresso); o resto fica no destaque. */
+    private fun homeRows(): List<HomeRow> = listOfNotNull(resumeRow())
 
     private companion object {
         const val HOME = 3
         const val HERO_MS = 8000L
         const val HERO_COUNT = 4
-        const val SIDE_COUNT = 3
+        const val TRAILER_TIMEOUT_MS = 12_000L
         const val TRAILER_DELAY_MS = 1200L     // espera o foco "assentar" antes de carregar o trailer
         const val NEW_DAYS = 30
         const val POPULAR_SCORE = 7.0
@@ -500,7 +504,7 @@ class HomeActivity : AppCompatActivity() {
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT && event.action == KeyEvent.ACTION_DOWN) {
             val f = currentFocus
-            if (f != null && inContent(f) && currentTab != HOME) {
+            if (f != null && inContent(f) && currentTab != HOME && currentTab != 0) {
                 val next = f.focusSearch(View.FOCUS_LEFT)
                 if (next == null || !inContent(next)) {
                     openCats(); return true
@@ -638,6 +642,14 @@ class HomeActivity : AppCompatActivity() {
             }
         )
         catList.adapter = catAdapter
+        if (currentTab == 0) {
+            fun logos(rs: List<HomeItem>) = rs.mapNotNull { it.imageUrl?.takeIf { u -> u.isNotBlank() } }.take(3)
+            val entries = listOf(LiveCatAdapter.Entry(0, "Todos", rows.sumOf { it.items.size }, logos(rows.flatMap { it.items.take(3) }))) +
+                rows.mapIndexed { i, r ->
+                    LiveCatAdapter.Entry(i + 1, listOf(r.title, r.highlight).filter { it.isNotBlank() }.joinToString(" "), r.items.size, logos(r.items))
+                }
+            live.setCategories(entries, catIndex, ::selectCategory)
+        }
         applyCategory()
     }
 
@@ -651,9 +663,10 @@ class HomeActivity : AppCompatActivity() {
     /** 0 = todas as fileiras; n = só os itens da categoria n, em grade. */
     private fun applyCategory() {
         if (currentTab == 0) {
-            // Canais: a lista (todos ou da categoria) vai para o painel ao vivo
             rowsList.visibility = View.GONE
             gridList.visibility = View.GONE
+            // Canais: a lista (todos ou da categoria) vai para o painel ao vivo
+            live.markCategory(catIndex)
             val chosen = rows.getOrNull(catIndex - 1)
             val channels = if (catIndex == 0) rows.flatMap { it.items } else chosen?.items.orEmpty()
             val name = chosen?.let { listOf(it.title, it.highlight).filter { s -> s.isNotBlank() }.joinToString(" ") }.orEmpty()
@@ -686,6 +699,7 @@ class HomeActivity : AppCompatActivity() {
     override fun onDestroy() {
         uiHandler.removeCallbacks(applyFocus)
         uiHandler.removeCallbacks(trailerStart)
+        uiHandler.removeCallbacks(trailerTimeout)
         stopHeroTicker()
         trailer.destroy()
         super.onDestroy()

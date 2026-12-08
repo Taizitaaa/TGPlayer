@@ -196,6 +196,11 @@
                         android:paddingStart="20dp" android:paddingEnd="20dp"
                         android:text="Detalhes" />
                 </LinearLayout>
+
+                <TextView android:id="@+id/heroHint" android:layout_width="match_parent"
+                    android:layout_height="wrap_content" android:layout_marginTop="8dp"
+                    android:ellipsize="end" android:maxLines="2"
+                    android:textColor="@color/pb_muted" android:textSize="10sp" android:visibility="gone" />
             </LinearLayout>
 
             <LinearLayout
@@ -206,16 +211,6 @@
                 android:layout_margin="14dp"
                 android:orientation="horizontal" />
         </FrameLayout>
-
-        <!-- a seguir: 3 miniaturas -->
-        <LinearLayout
-            android:id="@+id/heroSide"
-            android:layout_width="160dp"
-            android:layout_height="match_parent"
-            android:layout_marginStart="10dp"
-            android:orientation="vertical"
-            android:showDividers="middle"
-            android:divider="@drawable/gap_hero_side" />
     </LinearLayout>
 
     <!-- Fileiras -->

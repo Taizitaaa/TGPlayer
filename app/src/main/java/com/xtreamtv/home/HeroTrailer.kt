@@ -26,13 +26,15 @@ class HeroTrailer(private val host: FrameLayout, private val insertAt: Int) {
     /** Chamado quando o vídeo começa a tocar de verdade. */
     var onPlaying: (() -> Unit)? = null
 
+    /** Chamado quando o YouTube recusa o vídeo (dono não permite incorporar, por exemplo). */
+    var onFailed: (() -> Unit)? = null
+
     val isActive get() = currentId.isNotEmpty()
 
     @SuppressLint("SetJavaScriptEnabled")
     private fun ensureWeb(): WebView = web ?: WebView(host.context).also { w ->
         w.layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         w.alpha = 0f
-        w.visibility = View.INVISIBLE
         w.isFocusable = false                      // nunca rouba o foco do controle remoto
         w.isFocusableInTouchMode = false
         w.descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
@@ -54,18 +56,17 @@ class HeroTrailer(private val host: FrameLayout, private val insertAt: Int) {
     /** Recebe os avisos do player do YouTube (mantida pelo R8 por causa do @JavascriptInterface). */
     private inner class Bridge(private val w: WebView) {
         @JavascriptInterface fun playing() { ui.post { show(w) } }
-        @JavascriptInterface fun failed() { ui.post { hideWeb() } }
+        @JavascriptInterface fun failed() { ui.post { hideWeb(); onFailed?.invoke() } }
     }
 
     private fun show(w: WebView) {
         if (currentId.isEmpty()) return
-        w.visibility = View.VISIBLE
         w.animate().alpha(1f).setDuration(400).start()
         onPlaying?.invoke()
     }
 
     private fun hideWeb() {
-        web?.let { it.animate().cancel(); it.alpha = 0f; it.visibility = View.INVISIBLE }
+        web?.let { it.animate().cancel(); it.alpha = 0f }
     }
 
     fun play(youtubeId: String) {

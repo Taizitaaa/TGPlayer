@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Chip de categoria: mini logos dos canais + nome + quantidade -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="wrap_content"
+    android:layout_height="40dp"
+    android:layout_marginEnd="8dp"
+    android:background="@drawable/bg_live_cat"
+    android:clickable="true"
+    android:focusable="true"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
+    android:paddingStart="10dp"
+    android:paddingEnd="14dp">
+
+    <ImageView
+        android:id="@+id/logo0"
+        android:layout_width="24dp"
+        android:layout_height="24dp"
+        android:layout_marginStart="0dp"
+        android:background="@drawable/bg_mini_logo"
+        android:clipToOutline="true"
+        android:importantForAccessibility="no"
+        android:padding="3dp"
+        android:scaleType="fitCenter"
+        android:visibility="gone" />
+    <ImageView
+        android:id="@+id/logo1"
+        android:layout_width="24dp"
+        android:layout_height="24dp"
+        android:layout_marginStart="-7dp"
+        android:background="@drawable/bg_mini_logo"
+        android:clipToOutline="true"
+        android:importantForAccessibility="no"
+        android:padding="3dp"
+        android:scaleType="fitCenter"
+        android:visibility="gone" />
+    <ImageView
+        android:id="@+id/logo2"
+        android:layout_width="24dp"
+        android:layout_height="24dp"
+        android:layout_marginStart="-7dp"
+        android:background="@drawable/bg_mini_logo"
+        android:clipToOutline="true"
+        android:importantForAccessibility="no"
+        android:padding="3dp"
+        android:scaleType="fitCenter"
+        android:visibility="gone" />
+
+    <TextView
+        android:id="@+id/catName"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="8dp"
+        android:singleLine="true"
+        android:textColor="#FFFFFFFF"
+        android:textSize="13sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:id="@+id/catCount"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="6dp"
+        android:textColor="#99FFFFFF"
+        android:textSize="11sp" />
+</LinearLayout>

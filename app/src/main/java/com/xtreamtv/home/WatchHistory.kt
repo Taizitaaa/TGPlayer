@@ -47,6 +47,14 @@ class WatchHistory(ctx: Context) {
         )
     }
 
+    /** Progresso salvo de um item (porcentagem e posição em ms), ou null se não há. */
+    fun progress(tab: Int, url: String): Pair<Int, Long>? =
+        load(tab).firstOrNull { it.getString("id") == url }?.let { it.optInt("pct") to it.optLong("pos", 0L) }
+
+    /** O item mais recente do histórico entre [urls] (ex.: episódios de uma série). */
+    fun latestAmong(tab: Int, urls: Set<String>): String? =
+        load(tab).firstOrNull { it.getString("id") in urls }?.getString("id")
+
     private fun load(tab: Int): List<JSONObject> {
         val arr = JSONArray(sp.getString("tab$tab", "[]"))
         return (0 until arr.length()).map { arr.getJSONObject(it) }

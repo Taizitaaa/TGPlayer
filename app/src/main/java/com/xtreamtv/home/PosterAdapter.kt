@@ -27,7 +27,6 @@ class PosterAdapter(
         val frame: View = v.findViewById(R.id.frame)
         val image: ImageView = v.findViewById(R.id.image)
         val imageTitle: TextView = v.findViewById(R.id.imageTitle)
-        val play: View = v.findViewById(R.id.play)
         val caption: TextView = v.findViewById(R.id.caption)
         val badge: TextView? = v.findViewById(R.id.badge)
         val progress: ProgressBar? = v.findViewById(R.id.progress)
@@ -36,12 +35,19 @@ class PosterAdapter(
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
         val layout = if (style == RowStyle.CARD) R.layout.item_card else R.layout.item_poster
         val h = VH(LayoutInflater.from(parent.context).inflate(layout, parent, false))
+        // recorte arredondado garantido (imagem, placeholder e borda de foco seguem o mesmo contorno)
+        val radius = ROUND_DP * parent.resources.displayMetrics.density
+        h.frame.outlineProvider = object : android.view.ViewOutlineProvider() {
+            override fun getOutline(view: View, outline: android.graphics.Outline) {
+                outline.setRoundRect(0, 0, view.width, view.height, radius)
+            }
+        }
+        h.frame.clipToOutline = true
         h.frame.setOnClickListener {
             val p = h.bindingAdapterPosition
             if (p != RecyclerView.NO_POSITION) onClick(getItem(p))
         }
         h.frame.setOnFocusChangeListener { _, focused ->
-            h.play.visibility = if (focused) View.VISIBLE else View.GONE
             h.caption.setTextColor(if (focused) COLOR_FOCUSED else COLOR_MUTED)
             val s = if (focused) 1.18f else 1f
             h.itemView.animate().scaleX(s).scaleY(s).setDuration(120).start()
@@ -82,7 +88,6 @@ class PosterAdapter(
 
         // o item pode ser reaproveitado já com foco/escala de outra posição
         if (!h.frame.hasFocus()) {
-            h.play.visibility = View.GONE
             h.itemView.scaleX = 1f; h.itemView.scaleY = 1f; h.itemView.translationZ = 0f
             h.caption.setTextColor(COLOR_MUTED)
         }
@@ -94,6 +99,7 @@ class PosterAdapter(
     }
 
     private companion object {
+        const val ROUND_DP = 14f
         const val COLOR_FOCUSED = 0xFFFFFFFF.toInt()
         const val COLOR_MUTED = 0xFFB3B3B3.toInt()
 

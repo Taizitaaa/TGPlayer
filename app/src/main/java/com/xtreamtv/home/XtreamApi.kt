@@ -389,11 +389,14 @@ class XtreamApi(
             val arr = seasons.optJSONArray(key) ?: continue
             arr.objects().forEach {
                 val ext = it.str("container_extension").ifBlank { "mp4" }
+                val einfo = it.optJSONObject("info")
                 out += Episode(
                     season = key.toIntOrNull() ?: 0,
                     number = it.optInt("episode_num"),
                     title = it.str("title"),
-                    stream = StreamRef("$base/series/$user/$pass/${it.str("id")}.$ext")
+                    stream = StreamRef("$base/series/$user/$pass/${it.str("id")}.$ext"),
+                    image = einfo?.str("movie_image").orEmpty(),
+                    rating = einfo?.str("rating").orEmpty().takeIf { r -> r.isNotBlank() && r != "0" && r != "0.0" }.orEmpty()
                 )
             }
         }
@@ -449,4 +452,8 @@ data class VodInfo(
 )
 data class StreamRef(val url: String, val epgId: String = "")
 data class SeriesRef(val seriesId: String, val episodes: List<Episode> = emptyList())
-data class Episode(val season: Int, val number: Int, val title: String, val stream: StreamRef)
+data class Episode(
+    val season: Int, val number: Int, val title: String, val stream: StreamRef,
+    val image: String = "",      // miniatura do episódio, se o servidor trouxer
+    val rating: String = ""      // nota do episódio, se houver
+)

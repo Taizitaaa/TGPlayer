@@ -52,7 +52,16 @@ class LivePanel(private val activity: AppCompatActivity, private val root: View)
     private val limiter = Semaphore(4)        // poucas consultas de guia ao mesmo tempo
     private val hm = SimpleDateFormat("HH:mm", Locale.getDefault())
 
+    private val catStrip: RecyclerView = root.findViewById(R.id.catStrip)
+    private var catAdapter: LiveCatAdapter? = null
+    private var catEntries: List<LiveCatAdapter.Entry> = emptyList()
+    private var onCategory: (Int) -> Unit = {}
+    private var pendingCat = -1
+    private val pickCategory = Runnable { if (pendingCat >= 0) onCategory(pendingCat) }
+
     init {
+        catStrip.layoutManager = LinearLayoutManager(activity, RecyclerView.HORIZONTAL, false)
+        catStrip.itemAnimator = null
         list.layoutManager = LinearLayoutManager(activity)
         list.itemAnimator = null
         root.findViewById<View>(R.id.videoBox).setOnClickListener { openFullscreen() }
@@ -100,6 +109,37 @@ class LivePanel(private val activity: AppCompatActivity, private val root: View)
         syncQueue()
         showInfo()
         if (activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) start()
+    }
+
+    /** Faixa de categorias no topo (desliza para os lados). [onSelect] recebe 0 = todos ou n = categoria n. */
+    fun setCategories(entries: List<LiveCatAdapter.Entry>, selected: Int, onSelect: (Int) -> Unit) {
+        onCategory = onSelect
+        if (catAdapter != null && entries == catEntries) { catAdapter?.setSelected(selected); return }
+        catEntries = entries
+        val a = LiveCatAdapter(entries, selected,
+            onFocus = { idx ->                         // deslizar: espera o foco assentar antes de trocar a lista
+                pendingCat = idx
+                handler.removeCallbacks(pickCategory)
+                handler.postDelayed(pickCategory, 150)
+            },
+            onClick = { idx ->                         // OK: escolhe e vai para os canais
+                handler.removeCallbacks(pickCategory)
+                if (idx != selectedCategory) onCategory(idx)
+                focusList()
+            })
+        catAdapter = a
+        catStrip.adapter = a
+        selectedCategory = selected
+    }
+
+    private var selectedCategory = 0
+
+    /** Destaca a categoria escolhida na faixa. */
+    fun markCategory(index: Int) {
+        selectedCategory = index
+        catAdapter?.setSelected(index)
+        val pos = catEntries.indexOfFirst { it.index == index }
+        if (pos >= 0 && !catStrip.hasFocus()) catStrip.scrollToPosition(pos)
     }
 
     /** Esconde o painel e para o vídeo (o canal atual fica guardado para quando voltar). */

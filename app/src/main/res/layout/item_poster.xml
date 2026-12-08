@@ -11,7 +11,7 @@
         android:id="@+id/frame"
         android:layout_width="84dp"
         android:layout_height="128dp"
-        android:background="@drawable/bg_poster"
+        android:background="@drawable/bg_poster_round"
         android:clickable="true"
         android:clipToOutline="true"
         android:focusable="true"
@@ -38,16 +38,6 @@
             android:textStyle="bold"
             android:visibility="gone" />
 
-        <ImageView
-            android:id="@+id/play"
-            android:layout_width="34dp"
-            android:layout_height="34dp"
-            android:layout_gravity="center"
-            android:background="@drawable/bg_play_circle"
-            android:importantForAccessibility="no"
-            android:padding="9dp"
-            android:src="@android:drawable/ic_media_play"
-            android:visibility="gone" />
 
         <TextView
             android:id="@+id/badge"

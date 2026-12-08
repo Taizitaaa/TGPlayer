@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Chip de categoria dos canais ao vivo: foco = claro com borda; escolhida = fundo suave -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_focused="true">
+        <shape><solid android:color="#4DFFFFFF" /><stroke android:width="2dp" android:color="#F2FFFFFF" /><corners android:radius="22dp" /></shape>
+    </item>
+    <item android:state_activated="true">
+        <shape><solid android:color="#40FFFFFF" /><corners android:radius="22dp" /></shape>
+    </item>
+    <item>
+        <shape><solid android:color="#1FFFFFFF" /><corners android:radius="22dp" /></shape>
+    </item>
+</selector>
