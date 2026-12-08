@@ -22,7 +22,7 @@ class ChannelPrefs(ctx: Context) {
     fun setOverride(url: String, kind: EngineKind) {
         val k = key(url)
         sp.edit().apply {
-            if (kind == EngineKind.AUTO) { remove("o:$k"); remove("l:$k") } else putString("o:$k", kind.name)
+            if (kind == EngineKind.AUTO) { remove("o:$k"); remove("l:$k"); remove("r:$k") } else putString("o:$k", kind.name)
         }.apply()
     }
 
@@ -31,6 +31,16 @@ class ChannelPrefs(ctx: Context) {
     fun setLearnedMpv(url: String, v: Boolean) {
         val k = "l:" + key(url)
         sp.edit().apply { if (v) putBoolean(k, true) else remove(k) }.apply()
+    }
+
+    /** Degrau de decodificação (mpv) que funcionou para este canal; começa direto nele da próxima vez. */
+    fun learnedRung(url: String): DecoderRung =
+        runCatching { DecoderRung.valueOf(sp.getString("r:" + key(url), null) ?: "HW") }
+            .getOrDefault(DecoderRung.HW)
+
+    fun setLearnedRung(url: String, r: DecoderRung) {
+        val k = "r:" + key(url)
+        sp.edit().apply { if (r == DecoderRung.HW) remove(k) else putString(k, r.name) }.apply()
     }
 
     companion object {

@@ -13,6 +13,7 @@ import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.ui.PlayerView
@@ -25,6 +26,8 @@ data class EngineError(val network: Boolean, val behindLive: Boolean = false, va
 interface EngineCallbacks {
     fun onReady()
     fun onError(e: EngineError)
+    /** Qual decodificador está em uso (ex.: "hardware", "software"); chega logo antes do [onReady]. */
+    fun onDecoder(label: String) {}
 }
 
 /** Um player de TV ao vivo (ExoPlayer ou mpv). Quem decide qual usar e o fallback é o [LivePlayback]. */
@@ -35,27 +38,41 @@ interface LiveEngine {
     fun release()
 }
 
-/** ExoPlayer ajustado para abrir o canal rápido (buffer inicial pequeno). */
+/**
+ * ExoPlayer ajustado para abrir o canal rápido (buffer inicial pequeno).
+ * Decodifica por hardware (MediaCodec) com troca automática de decodificador se o primeiro não abrir.
+ * [softwareRung]: sem mpv de reserva, se o hardware falhar de vez recria o player preferindo
+ * decodificadores de software (uma vez só) antes de desistir.
+ */
 @OptIn(UnstableApi::class)
 class ExoEngine(
-    ctx: Context,
+    private val ctx: Context,
     private val view: PlayerView,
-    ua: String,
-    private val cb: EngineCallbacks
+    private val ua: String,
+    private val cb: EngineCallbacks,
+    private val softwareRung: Boolean = false
 ) : LiveEngine {
 
     override val kind = EngineKind.EXO
-    private val player: ExoPlayer
+    private var player: ExoPlayer = build(softwareFirst = false)
+    private var softwareTried = false
+    private var url: String? = null
 
-    init {
+    private fun build(softwareFirst: Boolean): ExoPlayer {
         val client = OkHttpClient.Builder()
             .connectTimeout(15, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS)
             .retryOnConnectionFailure(true).followRedirects(true).followSslRedirects(true).build()
         val sources = DefaultMediaSourceFactory(ctx)
             .setDataSourceFactory(OkHttpDataSource.Factory(client).setUserAgent(ua))
             .setLoadErrorHandlingPolicy(DefaultLoadErrorHandlingPolicy(6))
-        player = ExoPlayer.Builder(ctx)
-            .setRenderersFactory(DefaultRenderersFactory(ctx).setEnableDecoderFallback(true))
+        // O seletor padrão já lista os decodificadores de hardware primeiro. No degrau de software a ordem inverte.
+        val selector = if (!softwareFirst) MediaCodecSelector.DEFAULT else MediaCodecSelector { mime, secure, tunneling ->
+            MediaCodecSelector.DEFAULT.getDecoderInfos(mime, secure, tunneling).sortedBy { it.hardwareAccelerated }
+        }
+        val p = ExoPlayer.Builder(ctx)
+            .setRenderersFactory(DefaultRenderersFactory(ctx)
+                .setMediaCodecSelector(selector)
+                .setEnableDecoderFallback(true))      // se um decodificador não abre, tenta o próximo da lista
             .setMediaSourceFactory(sources)
             // começa a tocar com ~0,8 s de vídeo (antes eram 2 s): o canal abre quase na hora
             .setLoadControl(DefaultLoadControl.Builder()
@@ -66,18 +83,39 @@ class ExoEngine(
                 .setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
             .setHandleAudioBecomingNoisy(true)
             .build()
-        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+        p.trackSelectionParameters = p.trackSelectionParameters.buildUpon()
             .setPreferredAudioLanguage("pt").build()
-        view.player = player
-        player.addListener(object : Player.Listener {
+        view.player = p
+        p.addListener(object : Player.Listener {
             override fun onPlaybackStateChanged(state: Int) {
-                if (state == Player.STATE_READY) cb.onReady()
+                if (state == Player.STATE_READY && p === player) cb.onReady()
             }
-            override fun onPlayerError(error: PlaybackException) = cb.onError(map(error))
+            override fun onPlayerError(error: PlaybackException) {
+                if (p !== player) return
+                if (softwareRung && !softwareTried && isDecoderFailure(error)) {
+                    softwareTried = true
+                    url?.let { rebuildInSoftware(it) }
+                    return
+                }
+                cb.onError(map(error))
+            }
         })
+        return p
+    }
+
+    private fun isDecoderFailure(e: PlaybackException) =
+        e.errorCode == PlaybackException.ERROR_CODE_DECODER_INIT_FAILED ||
+            e.errorCode == PlaybackException.ERROR_CODE_DECODING_FAILED
+
+    private fun rebuildInSoftware(u: String) {
+        val old = player
+        player = build(softwareFirst = true)
+        old.release()
+        play(u)
     }
 
     override fun play(url: String) {
+        this.url = url
         player.setMediaItem(MediaItem.fromUri(url))
         player.prepare()
         player.playWhenReady = true

@@ -45,6 +45,7 @@ import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlaybackException
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.ui.DefaultTimeBar
@@ -88,6 +89,7 @@ class VodPlayerActivity : AppCompatActivity() {
     private lateinit var prefs: PlayerPrefs
     private var enhancer: LoudnessEnhancer? = null
     private var forcedStereo = false        // surround falhou neste aparelho: fica em estéreo
+    private var softwareVideo = false       // decodificador de hardware falhou: prefere software (último degrau)
     private var hdrOn = false
     private lateinit var backCb: OnBackPressedCallback
     private var playInfoOpen = false
@@ -200,8 +202,15 @@ class VodPlayerActivity : AppCompatActivity() {
             .setBufferDurationsMs(20_000, 60_000, 2_500, 5_000)
             .build()
 
+        // Escada: hardware primeiro (já é a ordem padrão, e troca de decodificador se um não abrir);
+        // software só depois que o hardware falhou de vez neste vídeo (ver handleError)
+        val selector = if (!softwareVideo) MediaCodecSelector.DEFAULT else MediaCodecSelector { mime, secure, tunneling ->
+            MediaCodecSelector.DEFAULT.getDecoderInfos(mime, secure, tunneling).sortedBy { it.hardwareAccelerated }
+        }
         val p = ExoPlayer.Builder(this)
-            .setRenderersFactory(DefaultRenderersFactory(this).setEnableDecoderFallback(true))
+            .setRenderersFactory(DefaultRenderersFactory(this)
+                .setMediaCodecSelector(selector)
+                .setEnableDecoderFallback(true))
             .setMediaSourceFactory(mediaSources)
             .setLoadControl(loadControl)
             .setSeekBackIncrementMs(15_000)              // botões ↺15 / 15↻ do controle
@@ -724,6 +733,18 @@ class VodPlayerActivity : AppCompatActivity() {
             p.prepare()
             return
         }
+        // último degrau da escada: o hardware não decodificou o vídeo -> recria o player em software, na mesma posição
+        if (tab != 0 && !softwareVideo && isVideoDecoderFailure(e)) {
+            softwareVideo = true
+            startMs = p.currentPosition
+            showMessage("Decodificador de hardware indisponível. Usando software…")
+            enhancer?.release(); enhancer = null
+            playerView.player = null
+            p.release()
+            player = null
+            onStart()                                   // recria o player (agora preferindo software)
+            return
+        }
         // ficou para trás da janela do ao vivo: volta para o ponto atual da transmissão
         if (e.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) {
             p.seekToDefaultPosition()
@@ -751,6 +772,11 @@ class VodPlayerActivity : AppCompatActivity() {
         }
         showMessage(friendlyMessage(e))
     }
+
+    /** Falha do decodificador de VÍDEO (a de áudio já foi tratada antes: cai para estéreo). */
+    private fun isVideoDecoderFailure(e: PlaybackException): Boolean =
+        (e.errorCode == PlaybackException.ERROR_CODE_DECODER_INIT_FAILED ||
+            e.errorCode == PlaybackException.ERROR_CODE_DECODING_FAILED) && !isAudioFailure(e)
 
     private fun alternateUrl(): String? = when {
         url.endsWith(".m3u8", true) -> url.dropLast(5) + ".ts"

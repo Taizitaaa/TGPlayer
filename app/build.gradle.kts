@@ -25,13 +25,17 @@ android {
 
     buildFeatures { buildConfig = true }
 
-    // Chave FIXA: todo build sai assinado igual, então o Android aceita atualizar por cima (sem desinstalar)
+    // Chave FIXA: todo build sai assinado igual, então o Android aceita atualizar por cima (sem desinstalar).
+    // A keystore NÃO fica no repositório: o GitHub Actions a restaura dos secrets e passa o caminho/senhas por ambiente.
     signingConfigs {
         create("fixed") {
-            storeFile = file("xtreamtv-release.jks")
-            storePassword = "xtreamtv123"
-            keyAlias = "xtreamtv"
-            keyPassword = "xtreamtv123"
+            val ks = System.getenv("KEYSTORE_FILE")
+            if (ks != null) {
+                storeFile = file(ks)
+                storePassword = System.getenv("KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("KEY_ALIAS")
+                keyPassword = System.getenv("KEY_PASSWORD")
+            }
         }
     }
 
@@ -41,7 +45,10 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            signingConfig = signingConfigs.getByName("fixed")
+            // Só assina se a keystore veio do ambiente (GitHub Actions); em build local o release sai sem assinatura
+            if (System.getenv("KEYSTORE_FILE") != null) {
+                signingConfig = signingConfigs.getByName("fixed")
+            }
         }
     }
     compileOptions {

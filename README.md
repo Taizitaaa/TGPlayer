@@ -13,8 +13,19 @@ Aceita lista Xtream Codes, link M3U/M3U8 e arquivo M3U.
    mantendo perfis e listas). Para procurar na hora, segure o OK no botão **+** da barra lateral.
    Na primeira atualização o Android pede para liberar "Instalar apps desconhecidos" para o Xtream TV.
 
-A chave (`app/xtreamtv-release.jks`) está no repositório de propósito, para o build funcionar sem configuração.
-Se o repositório for público, qualquer pessoa poderia assinar um APK com ela; para uso pessoal tudo bem.
+### Assinatura (keystore fora do repositório)
+A keystore **não** fica no repositório. O workflow a restaura dos *secrets* do GitHub
+(**Settings > Secrets and variables > Actions**):
+
+| Secret | Valor |
+|---|---|
+| `KEYSTORE_BASE64` | `base64 -w0 xtreamtv-release.jks` (macOS: `base64 -i xtreamtv-release.jks`) |
+| `KEYSTORE_PASSWORD` | senha da keystore |
+| `KEY_ALIAS` | alias da chave (`xtreamtv`) |
+| `KEY_PASSWORD` | senha da chave |
+
+Sem esses secrets o release sai sem assinatura. Para testar localmente use `assembleDebug`.
+Guarde o `.jks` e as senhas fora do repositório. Se mudar a chave, é preciso desinstalar e reinstalar o app uma vez.
 
 ## Estrutura
 - `app/src/main/java/com/xtreamtv/home/`: telas e lógica (HomeActivity, SourceActivity,
@@ -26,6 +37,7 @@ Se o repositório for público, qualquer pessoa poderia assinar um APK com ela; 
 - Este projeto foi escrito sem o código-fonte do app original e ainda não foi compilado.
   Se o primeiro build falhar, o log da execução em Actions mostra a linha do erro.
 - **Players ao vivo:** ExoPlayer abre rápido (buffer inicial pequeno); se um canal falhar, o app tenta o **mpv** sozinho e, se o mpv resolver, memoriza o canal. Segure o OK em um canal da lista para escolher o player só dele (Automático, ExoPlayer ou mpv). O mpv exige Android 8+.
+- **Decodificação em degraus:** o mpv começa pelo decodificador de hardware (`hwdec=mediacodec`, quase sem CPU), desce para `mediacodec-copy` se o primeiro não entregar quadros e só então usa software (com ajustes de baixo custo). O degrau que funcionou fica memorizado por canal; a tela do canal mostra qual está em uso ("hardware", "hardware (cópia)" ou "software"). Sem mpv (e em filmes e séries), o ExoPlayer tenta hardware com troca de decodificador e, por último, recria o player uma vez com decodificador de software, na mesma posição.
 - Ao Vivo (aba Canais) fica na própria página principal: lista de canais à esquerda, vídeo, canal atual e programação à direita (`LivePanel`). OK no canal que está tocando abre em tela cheia.
 - A lista (servidor, usuário, senha, link ou arquivo) fica salva no aparelho em `SourceStore`.
 - A lista é opcional: o app abre sem ela e mostra "Adicionar lista"; também dá para adicionar depois pelo botão **+** da barra lateral.

@@ -39,12 +39,13 @@ class LivePlayback(
     private var retries = 0
     private var triedAlternate = false
     private var ready = false
+    private var decoder: String? = null      // "hardware", "hardware (cópia)" ou "software" (informado pelo mpv)
 
     /** Toca [newUrl]. Se o primeiro player da vez já é o que está ativo, ele é reaproveitado (troca rápida). */
     fun play(newUrl: String) {
         channelUrl = newUrl; url = newUrl
         order = decideOrder(newUrl); step = 0
-        retries = 0; triedAlternate = false; ready = false
+        retries = 0; triedAlternate = false; ready = false; decoder = null
         handler.removeCallbacksAndMessages(null)
         ui.onMessage(null)
         val e = engine
@@ -70,7 +71,10 @@ class LivePlayback(
         }
     }
 
-    private fun noteFor(kind: EngineKind): String = when {
+    private fun noteFor(kind: EngineKind): String =
+        decoder?.takeIf { kind == EngineKind.MPV }?.let { "${baseNote(kind)} · $it" } ?: baseNote(kind)
+
+    private fun baseNote(kind: EngineKind): String = when {
         prefs.engineOf(channelUrl) != EngineKind.AUTO -> "manual"
         kind == EngineKind.MPV && step > 0 -> "automático · o ExoPlayer falhou"
         kind == EngineKind.MPV -> "automático · memorizado"
@@ -85,12 +89,15 @@ class LivePlayback(
         val cb = object : EngineCallbacks {
             override fun onReady() { if (id == engineId) ready() }
             override fun onError(e: EngineError) { if (id == engineId) failed(e) }
+            override fun onDecoder(label: String) { if (id == engineId) decoder = label }
         }
         val ua = SourceStore(activity).load()?.userAgent?.ifBlank { null } ?: "Mozilla/5.0"
         exoView.visibility = if (kind == EngineKind.EXO) View.VISIBLE else View.GONE
         mpvSurface.visibility = if (kind == EngineKind.MPV) View.VISIBLE else View.GONE
         val e = if (kind == EngineKind.MPV) MpvEngine(activity, mpvSurface, ua, cb)
-                else ExoEngine(activity, exoView, ua, cb)
+                else ExoEngine(activity, exoView, ua, cb,
+                    // sem mpv de reserva, o próprio ExoPlayer ganha um degrau de software se o hardware falhar
+                    softwareRung = order.size == 1)
         engine = e
         e.play(url)
         armWatchdog()

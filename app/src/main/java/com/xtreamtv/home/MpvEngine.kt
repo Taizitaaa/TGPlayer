@@ -19,6 +19,12 @@ import dev.jdtech.mpv.MPVLib
  *
  * Em vez de observar eventos, consulta duas propriedades a cada 0,5 s:
  *  - `time-pos` existe  -> começou a tocar;  - `idle-active` -> parou/falhou.
+ *
+ * ESCADA DE DECODIFICAÇÃO ([DecoderRung]): começa pelo decodificador de hardware (MediaCodec direto,
+ * quase nada de CPU/bateria) e só desce se der problema: hardware -> hardware com cópia -> software.
+ * "Problema" = o vídeo foi reconhecido mas o decodificador não entregou quadros a tempo, o mpv caiu
+ * para software sozinho, ou a reprodução terminou logo depois de reconhecer o vídeo. Falta de rede NÃO
+ * desce degrau. O degrau que funcionou fica memorizado por canal ([ChannelPrefs.learnedRung]).
  */
 class MpvEngine(
     private val ctx: Context,
@@ -35,6 +41,8 @@ class MpvEngine(
     private var loadAt = 0L
     private var ready = false
     private var mpv: MPVLib? = null      // libmpv 1.0+: a API é por instância (MPVLib.create devolve o objeto)
+    private val prefs = ChannelPrefs(ctx)
+    private var rung = DecoderRung.HW
 
     init {
         active?.takeIf { it !== this }?.release()
@@ -44,6 +52,12 @@ class MpvEngine(
     }
 
     override fun play(url: String) {
+        // troca de canal: recomeça do degrau que funcionou para ele (ou do hardware, se for novo);
+        // o formato alternativo (.m3u8 <-> .ts) do mesmo canal mantém o degrau atual
+        if (ChannelPrefs.key(url) != this.url?.let { ChannelPrefs.key(it) }) {
+            rung = prefs.learnedRung(url)
+            mpv?.let { applyRung(it, rung, runtime = true) }
+        }
         this.url = url
         tryLoad()
     }
@@ -87,8 +101,8 @@ class MpvEngine(
             m.setOptionString("vo", "gpu")
             m.setOptionString("gpu-context", "android")
             m.setOptionString("opengl-es", "yes")
-            m.setOptionString("hwdec", "mediacodec,mediacodec-copy")
             m.setOptionString("hwdec-codecs", "h264,hevc,mpeg4,mpeg2video,vp8,vp9,av1")
+            applyRung(m, rung, runtime = false)
             m.setOptionString("ao", "audiotrack,opensles")
             m.setOptionString("user-agent", ua)
             m.setOptionString("tls-verify", "no")              // listas IPTV costumam ter certificado ruim
@@ -109,6 +123,36 @@ class MpvEngine(
         }
     }
 
+    /** Configura o decodificador do degrau [r]. Antes do init() usa opções; com o núcleo no ar, o comando `set`. */
+    private fun applyRung(m: MPVLib, r: DecoderRung, runtime: Boolean) {
+        val soft = r == DecoderRung.SOFT
+        val opts = listOf(
+            "hwdec" to r.hwdec,
+            // em software, tudo que alivia a CPU: sem filtro de laço nos quadros não-referência, decodificação
+            // "rápida" e descarte de quadros no decodificador quando a TV box não acompanha
+            "vd-lavc-fast" to if (soft) "yes" else "no",
+            "vd-lavc-skiploopfilter" to if (soft) "nonref" else "default",
+            "framedrop" to if (soft) "decoder+vo" else "vo"
+        )
+        for ((k, v) in opts) runCatching {
+            if (runtime) m.command(arrayOf("set", k, v)) else m.setOptionString(k, v)
+        }
+    }
+
+    /** Desce um degrau e recarrega o canal. false = já estava no último (aí o erro sobe para o [LivePlayback]). */
+    private fun escalate(): Boolean {
+        val m = mpv ?: return false
+        val n = rung.next() ?: return false
+        rung = n
+        url?.let { prefs.setLearnedRung(it, n) }
+        applyRung(m, n, runtime = true)
+        tryLoad()
+        return true
+    }
+
+    private fun prop(name: String): String? =
+        runCatching { mpv?.getPropertyString(name) }.getOrNull()?.takeIf { it.isNotBlank() }
+
     private fun teardown() {
         handler.removeCallbacks(poll)
         if (!coreUp) return
@@ -127,12 +171,30 @@ class MpvEngine(
             val m = mpv ?: return
             val pos = runCatching { m.getPropertyDouble("time-pos") }.getOrNull()
             val idle = runCatching { m.getPropertyBoolean("idle-active") }.getOrNull() == true
+            val elapsed = System.currentTimeMillis() - loadAt
+            // o mpv já reconheceu o vídeo (tem codec)? Então o problema, se houver, é do decodificador, não da rede
+            val videoKnown = !ready && prop("video-codec") != null
+
             if (!ready && pos != null) {
+                // o mpv cai para software sozinho quando o MediaCodec não abre: confere o que está de fato em uso
+                val actual = prop("hwdec-current")
+                if (rung != DecoderRung.SOFT && actual == "no") {
+                    if (escalate()) { handler.postDelayed(this, 500); return }
+                    rung = DecoderRung.SOFT
+                    url?.let { prefs.setLearnedRung(it, rung) }
+                }
                 ready = true
+                cb.onDecoder(rung.label)
                 cb.onReady()
-            } else if (idle && System.currentTimeMillis() - loadAt > 1_500) {
+            } else if (idle && elapsed > 1_500) {
+                // reconheceu o vídeo mas parou sem tocar = decodificador falhou: tenta o próximo degrau
+                if (videoKnown && escalate()) { handler.postDelayed(this, 500); return }
                 // depois de ter tocado, parar = a transmissão caiu: vale reconectar
                 fail("O mpv não conseguiu abrir este canal.", network = ready)
+                return
+            } else if (videoKnown && elapsed > RUNG_TIMEOUT_MS && escalate()) {
+                // vídeo reconhecido, mas nenhum quadro saiu a tempo: o decodificador travou
+                handler.postDelayed(this, 500)
                 return
             }
             handler.postDelayed(this, 500)
@@ -145,6 +207,8 @@ class MpvEngine(
     }
 
     private companion object {
+        /** Tempo que cada degrau tem para entregar o primeiro quadro (hardware + cópia cabem nos 10 s do watchdog). */
+        const val RUNG_TIMEOUT_MS = 4_000L
         @Volatile var active: MpvEngine? = null
     }
 }
