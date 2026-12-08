@@ -31,6 +31,9 @@ class HeroTrailer(private val host: FrameLayout, private val insertAt: Int) {
 
     val isActive get() = currentId.isNotEmpty()
 
+    /** O processo do WebView morreu (pouca memória): sem este tratamento o app inteiro fecha com tela branca. */
+    private var broken = false
+
     @SuppressLint("SetJavaScriptEnabled")
     private fun ensureWeb(): WebView = web ?: WebView(host.context).also { w ->
         w.layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
@@ -48,7 +51,12 @@ class HeroTrailer(private val host: FrameLayout, private val insertAt: Int) {
             cacheMode = WebSettings.LOAD_DEFAULT
         }
         w.webChromeClient = WebChromeClient()
-        w.webViewClient = WebViewClient()
+        w.webViewClient = object : WebViewClient() {
+            override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
+                ui.post { broken = true; destroy(); onFailed?.invoke() }
+                return true                          // avisa o sistema que já tratamos: o app continua aberto
+            }
+        }
         w.addJavascriptInterface(Bridge(w), "Android")
         host.addView(w, insertAt)
         web = w
@@ -71,7 +79,7 @@ class HeroTrailer(private val host: FrameLayout, private val insertAt: Int) {
     }
 
     fun play(youtubeId: String) {
-        if (youtubeId.isBlank() || youtubeId == currentId) return
+        if (broken || youtubeId.isBlank() || youtubeId == currentId) return
         // aparelho sem WebView instalado: segue sem trailer, só com a imagem
         val w = try { ensureWeb() } catch (e: Exception) { return }
         currentId = youtubeId
@@ -109,8 +117,8 @@ class HeroTrailer(private val host: FrameLayout, private val insertAt: Int) {
         ui.removeCallbacksAndMessages(null)
         web?.let { w ->
             host.removeView(w)
-            w.loadUrl("about:blank")
-            w.destroy()
+            runCatching { w.loadUrl("about:blank") }
+            runCatching { w.destroy() }
         }
         web = null
         currentId = ""

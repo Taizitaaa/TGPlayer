@@ -86,19 +86,20 @@
             android:id="@+id/videoBox"
             android:layout_width="match_parent"
             android:layout_height="0dp"
+            android:layout_gravity="center_horizontal"
             android:layout_weight="1.55"
             android:background="@drawable/bg_live_video"
             android:clickable="true"
             android:clipToOutline="true"
             android:focusable="true"
-            android:padding="2dp">
+            android:padding="3dp">
 
             <androidx.media3.ui.PlayerView
                 android:id="@+id/livePlayer"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
                 android:focusable="false"
-                app:resize_mode="fit"
+                app:resize_mode="zoom"
                 app:show_buffering="never"
                 app:use_controller="false" />
 

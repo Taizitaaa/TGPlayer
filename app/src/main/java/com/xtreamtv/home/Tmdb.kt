@@ -102,6 +102,10 @@ object Tmdb {
 
     private val trendingCache = ConcurrentHashMap<String, Pair<Long, List<Hot>>>()
 
+    /** O "em alta" que já está guardado (de qualquer idade); vazio se ainda não buscou. Nunca usa a rede. */
+    fun trendingCached(isSeries: Boolean): List<Hot> =
+        trendingCache[(if (isSeries) "tv" else "movie") + "|" + key]?.second.orEmpty()
+
     /** Em alta na semana (3 páginas). Lista vazia sem chave ou sem rede. Guardado por 6 horas. */
     suspend fun trending(isSeries: Boolean): List<Hot> {
         if (!enabled) return emptyList()

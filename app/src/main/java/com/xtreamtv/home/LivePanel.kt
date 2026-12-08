@@ -64,7 +64,17 @@ class LivePanel(private val activity: AppCompatActivity, private val root: View)
         catStrip.itemAnimator = null
         list.layoutManager = LinearLayoutManager(activity)
         list.itemAnimator = null
-        root.findViewById<View>(R.id.videoBox).setOnClickListener { openFullscreen() }
+        val box = root.findViewById<View>(R.id.videoBox)
+        box.setOnClickListener { openFullscreen() }
+        // o quadro tem sempre a proporção 16:9 da imagem: ela o preenche inteiro, sem faixas pretas
+        box.addOnLayoutChangeListener { v, _, top, _, bottom, _, _, _, _ ->
+            val h = bottom - top
+            val parentW = (v.parent as? View)?.width ?: return@addOnLayoutChangeListener
+            val w = minOf((h * 16f / 9f).toInt(), parentW)
+            if (h > 0 && w > 0 && kotlin.math.abs(v.layoutParams.width - w) > 2) {
+                v.layoutParams = v.layoutParams.apply { width = w }
+            }
+        }
     }
 
     /** Chamado depois que a pessoa oculta um canal ou categoria: a tela precisa remontar a lista. */

@@ -7,38 +7,41 @@ package com.xtreamtv.home
  */
 object HomeSuggestions {
     private const val PER_ROW = 20
-    private const val CATEGORIES = 3          // categorias de cada tipo no fim da tela
+    const val ROWS = 3                    // total de fileiras na tela inicial
     private const val MIN_ROW = 5
     private const val GOOD_SCORE = 7.0
 
-    /** [movies] e [series] = catálogo das abas. Chamar fora da thread principal. */
+    /**
+     * Tela inicial enxuta, no estilo dos serviços de streaming: só 3 fileiras horizontais.
+     * Filmes em alta, Séries em alta e Adicionados recentemente (sem repetir o que já apareceu acima).
+     * Sem TMDB, "em alta" vira "bem avaliados" (filmes) e "atualizadas" (séries).
+     * [movies] e [series] = catálogo das abas. Chamar fora da thread principal.
+     */
     suspend fun build(movies: List<HomeRow>, series: List<HomeRow>): List<HomeRow> {
         val m = Catalog(movies)
         val s = Catalog(series)
         val out = ArrayList<HomeRow>()
+        val used = HashSet<String>()
         fun add(title: String, highlight: String, items: List<HomeItem>) {
-            if (items.size >= MIN_ROW) out += HomeRow(title, highlight, RowStyle.POSTER, items.take(PER_ROW))
+            val fresh = items.filter { it.id !in used }
+            if (fresh.size >= MIN_ROW) {
+                val row = fresh.take(PER_ROW)
+                row.forEach { used += it.id }
+                out += HomeRow(title, highlight, RowStyle.POSTER, row)
+            }
         }
 
-        val hotMovies = match(m.all, Tmdb.trending(isSeries = false))
+        val hotMovies = match(m.all, Tmdb.trendingCached(isSeries = false))
         if (hotMovies.size >= MIN_ROW) add("Filmes", "em alta", hotMovies)
         else add("Filmes", "bem avaliados", m.all.filter { score(it) >= GOOD_SCORE }.sortedByDescending { it.added })
 
-        val hotSeries = match(s.all, Tmdb.trending(isSeries = true))
-        add("Séries", "em alta", hotSeries)
+        val hotSeries = match(s.all, Tmdb.trendingCached(isSeries = true))
+        if (hotSeries.size >= MIN_ROW) add("Séries", "em alta", hotSeries)
+        else add("Séries", "atualizadas", s.all.filter { it.added > 0 }.sortedByDescending { it.added })
 
-        // listas M3U não informam a data: aí não há fileira de novidades
-        add("Filmes", "recém-adicionados", m.all.filter { it.added > 0 }.sortedByDescending { it.added })
-        add("Séries", "atualizadas", s.all.filter { it.added > 0 }.sortedByDescending { it.added })
-
-        // as maiores categorias, intercalando filmes e séries
-        val mc = m.categories.sortedByDescending { it.items.size }.take(CATEGORIES)
-        val sc = s.categories.sortedByDescending { it.items.size }.take(CATEGORIES)
-        for (i in 0 until CATEGORIES) {
-            mc.getOrNull(i)?.let { add("Filmes ·", it.title, it.items) }
-            sc.getOrNull(i)?.let { add("Séries ·", it.title, it.items) }
-        }
-        return out
+        // listas M3U não informam a data: aí a terceira fileira some
+        add("Adicionados", "recentemente", (m.all + s.all).filter { it.added > 0 }.sortedByDescending { it.added })
+        return out.take(ROWS)
     }
 
     /** Catálogo sem nada adulto: a tela inicial é vista por todo mundo. */

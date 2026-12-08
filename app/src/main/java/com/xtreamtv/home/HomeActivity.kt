@@ -462,7 +462,7 @@ class HomeActivity : AppCompatActivity() {
             // catálogo ainda não está em memória: mostra a cópia da última vez na hora e segue carregando
             val snap = HomeSnapshot.load(this, cfg, profile)
             if (snap != null) {
-                applyHome(listOfNotNull(resumeRow()) + snap.rows, snap.hero)
+                applyHome(homeRows(snap.rows), snap.hero)
                 snapshotShown = true
                 findViewById<View>(R.id.loading).visibility = View.GONE
             }   // sem tela de "carregando": o catálogo chega em segundo plano
@@ -500,7 +500,7 @@ class HomeActivity : AppCompatActivity() {
                 HomeSuggestions.build(movies, series)
             }
             if (currentTab != HOME) return@launch
-            val rows = listOfNotNull(resumeRow()) + suggestions
+            val rows = homeRows(suggestions)
 
             // guarda a cópia para a próxima abertura (fora da thread principal)
             lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) { HomeSnapshot.save(this@HomeActivity, cfg, profile, suggestions, hero) }
@@ -511,8 +511,25 @@ class HomeActivity : AppCompatActivity() {
             if (!busy) applyHome(rows, hero)
             else if (f != null && !isInside(f, rowsList)) showHomeRows(rows)
             r.prefetch(0)
+
+            // "em alta" do TMDB: busca em segundo plano e troca as fileiras quando chegar (a tela não espera por isso)
+            if (Tmdb.enabled) lifecycleScope.launch {
+                val hotMovies = Tmdb.trending(isSeries = false)
+                val hotSeries = Tmdb.trending(isSeries = true)
+                if (hotMovies.isEmpty() && hotSeries.isEmpty()) return@launch
+                val better = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { HomeSuggestions.build(movies, series) }
+                val newRows = homeRows(better)
+                if (currentTab != HOME || better.isEmpty() || newRows == homeShown) return@launch
+                lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) { HomeSnapshot.save(this@HomeActivity, cfg, profile, better, hero) }
+                val cur = currentFocus
+                if (cur == null || !isInside(cur, rowsList)) showHomeRows(newRows)   // não troca a tela debaixo do foco da pessoa
+            }
         }
     }
+
+    /** Início com no máximo 3 fileiras: "Continuar assistindo" (se houver) vem primeiro e as sugestões completam. */
+    private fun homeRows(suggestions: List<HomeRow>): List<HomeRow> =
+        (listOfNotNull(resumeRow()) + suggestions).take(HomeSuggestions.ROWS)
 
     private fun resumeRow(): HomeRow? {
         val resume = history.row(1)?.items.orEmpty() + history.row(2)?.items.orEmpty()
@@ -715,7 +732,8 @@ class HomeActivity : AppCompatActivity() {
         stopTrailer()
         applyContentTop()
         // enquanto a lista não chega a tela não pode ficar vazia: spinner + progresso (Filmes 50%  Séries 100%)
-        findViewById<View>(R.id.loading).visibility = View.VISIBLE
+        val cached = if (i == HOME) repo!!.isCached(1) && repo!!.isCached(2) else repo!!.isCached(i)
+        findViewById<View>(R.id.loading).visibility = if (cached) View.GONE else View.VISIBLE   // só o texto de progresso, e só se o catálogo ainda não está pronto
         if (i == 0 || i == HOME) {
             // Canais: o painel ao vivo ocupa a página principal no lugar das fileiras
             // Início: o destaque aparece quando o catálogo chega

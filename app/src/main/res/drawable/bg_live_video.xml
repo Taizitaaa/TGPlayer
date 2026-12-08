@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Quadro do vídeo ao vivo: cantos quase retos e borda sempre visível (mais forte com o foco) -->
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:state_focused="true"><shape><solid android:color="#FF000000" /><stroke android:width="2dp" android:color="#F2FFFFFF" /><corners android:radius="18dp" /></shape></item>
-    <item><shape><solid android:color="#FF000000" /><corners android:radius="18dp" /></shape></item>
+    <item android:state_focused="true"><shape><solid android:color="#FF000000" /><stroke android:width="3dp" android:color="#F2FFFFFF" /><corners android:radius="6dp" /></shape></item>
+    <item><shape><solid android:color="#FF000000" /><stroke android:width="3dp" android:color="#66FFFFFF" /><corners android:radius="6dp" /></shape></item>
 </selector>

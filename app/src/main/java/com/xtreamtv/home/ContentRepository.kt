@@ -145,10 +145,11 @@ class ContentRepository(private val ctx: Context, private val cfg: SourceConfig)
                         val saved = withContext(Dispatchers.IO) { CatalogStore.load(ctx, cfg, tab) }
                         if (saved != null) {
                             if (m3uEpgUrls.isEmpty() && saved.extras.isNotEmpty()) m3uEpgUrls = saved.extras
-                            rowsCache[tab] = saved.rows
+                            val sorted = sortLive(tab, saved.rows)
+                            rowsCache[tab] = sorted
                             setProgress(tab, 100)
                             refreshInBackground(tab, saved.savedAt)
-                            return@async saved.rows
+                            return@async sorted
                         }
                         // 2) primeira vez (ou cópia perdida): carrega e já guarda para a próxima abertura
                         val r = build(tab, staleOk = true)
