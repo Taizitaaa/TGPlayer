@@ -258,7 +258,7 @@ class VodPlayerActivity : AppCompatActivity() {
     private fun setupScrubPreview() {
         if (tab == 0) return
         val card = playerView.findViewById<View>(R.id.scrubPreview) ?: return
-        val timeBar = playerView.findViewById<DefaultTimeBar>(R.id.exo_progress) ?: return
+        val timeBar = playerView.findViewById<DefaultTimeBar>(androidx.media3.ui.R.id.exo_progress) ?: return
         val sp = ScrubPreview(
             scope = lifecycleScope,
             card = card,
