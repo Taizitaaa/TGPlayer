@@ -40,12 +40,6 @@ class SourceServer(private val onSubmit: (SourceConfig) -> String?) : NanoHTTPD(
             return html(page("Link expirado", "Aponte a câmera para o QR Code da TV novamente."), Response.Status.FORBIDDEN)
         }
         if (session.uri == "/save" && session.method == Method.POST) {
-            val tmdb = p["tmdb"].orEmpty().trim()
-            if (tmdb != Tmdb.key) {
-                if (tmdb.isNotEmpty() && Tmdb.check(tmdb) == false)
-                    return html(page("Não deu certo", "A chave do TMDB não foi aceita.<br><br><a href=\"javascript:history.back()\">← Voltar e corrigir</a>"))
-                Tmdb.key = tmdb
-            }
             val cfg = SourceConfig(
                 type = if (p["type"] == "m3u") SourceType.M3U_URL else SourceType.XTREAM,
                 server = p["server"].orEmpty().trim(),
@@ -113,9 +107,6 @@ class SourceServer(private val onSubmit: (SourceConfig) -> String?) : NanoHTTPD(
           </div>
           <label>User-Agent (opcional)</label>
           <input name="ua" autocapitalize="none" autocorrect="off">
-          <label>Chave do TMDB (opcional)</label>
-          <input name="tmdb" value="${esc(Tmdb.key)}" autocapitalize="none" autocorrect="off">
-          <p style="margin-top:6px;font-size:12px">Mostra trailer, sinopse e temporadas quando a lista não traz. Chave grátis em themoviedb.org.</p>
           <label class="chk"><input type="checkbox" name="hls" value="1">Usar HLS (m3u8) em vez de MPEG-TS</label>
           <button type="submit">Enviar para a TV</button>
         </form>

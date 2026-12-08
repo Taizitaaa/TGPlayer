@@ -1,0 +1,55 @@
+package com.xtreamtv.home
+
+import android.content.Intent
+import android.os.Bundle
+import android.widget.EditText
+import android.widget.TextView
+import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.lifecycleScope
+import com.xtreamtv.R
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/** Configurações: chave do TMDB, trocar de lista e procurar atualização do app. */
+class SettingsActivity : AppCompatActivity() {
+
+    private val edTmdb get() = findViewById<EditText>(R.id.edTmdb)
+    private val txtStatus get() = findViewById<TextView>(R.id.txtStatus)
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContentView(R.layout.activity_settings)
+
+        edTmdb.setText(Tmdb.key)
+
+        findViewById<TextView>(R.id.btnSaveTmdb).setOnClickListener { saveTmdb() }
+        findViewById<TextView>(R.id.btnChangeList).setOnClickListener {
+            startActivity(Intent(this, SourceActivity::class.java))
+        }
+        findViewById<TextView>(R.id.btnUpdate).setOnClickListener {
+            Updater.check(this, manual = true)
+        }
+    }
+
+    private fun saveTmdb() {
+        val key = edTmdb.text.toString().trim()
+        if (key == Tmdb.key) { status("Nada mudou.", false); return }
+        if (key.isEmpty()) { Tmdb.key = ""; status("TMDB desligado.", false); return }
+        status("Verificando a chave…", false)
+        lifecycleScope.launch {
+            // check() devolve false só quando o TMDB recusa a chave; null = sem rede, aceita mesmo assim
+            if (withContext(Dispatchers.IO) { Tmdb.check(key) } == false) {
+                status("A chave do TMDB não foi aceita. Confira ou deixe o campo vazio.", true)
+            } else {
+                Tmdb.key = key
+                status("Chave do TMDB salva.", false)
+            }
+        }
+    }
+
+    private fun status(msg: String, error: Boolean) {
+        txtStatus.text = msg
+        txtStatus.setTextColor(if (error) 0xFFFF6B6B.toInt() else 0xFFB3B3B3.toInt())
+    }
+}

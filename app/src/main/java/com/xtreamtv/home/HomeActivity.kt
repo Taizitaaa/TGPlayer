@@ -98,7 +98,7 @@ class HomeActivity : AppCompatActivity() {
         gridList.setHasFixedSize(true)
         gridList.setItemViewCacheSize(12)
         gridList.recycledViewPool.setMaxRecycledViews(0, 36)
-        gridAdapter = PosterAdapter(RowStyle.POSTER, ::onItemFocused, ::onItemClicked)
+        gridAdapter = PosterAdapter(RowStyle.POSTER, ::onItemFocused, ::onItemClicked, ::loadSynopsis)
         gridList.adapter = gridAdapter
         val gap = (22 * resources.displayMetrics.density).toInt()
         gridList.addItemDecoration(object : RecyclerView.ItemDecoration() {
@@ -126,14 +126,20 @@ class HomeActivity : AppCompatActivity() {
             SimpleDateFormat("EEEE, d 'de' MMMM", Locale("pt", "BR")).format(Date())
                 .replaceFirstChar { it.uppercase() }
 
+        // Lupa = buscar canais, filmes e séries
+        findViewById<View>(R.id.btnSearch).setOnClickListener {
+            if (repo == null) Toast.makeText(this, "Adicione uma lista para buscar.", Toast.LENGTH_SHORT).show()
+            else startActivity(Intent(this, SearchActivity::class.java))
+        }
+
         // Perfil = voltar à escolha de perfil
         findViewById<View>(R.id.btnProfile).setOnClickListener {
             startActivity(Intent(this, ProfileActivity::class.java).putExtra("switch", true))
         }
 
-        // Ajustes = trocar de lista; segurar o OK = procurar atualização do app
+        // Engrenagem = Configurações (TMDB, lista, atualização); segurar o OK = procurar atualização do app
         findViewById<View>(R.id.btnSettings).setOnClickListener {
-            startActivity(Intent(this, SourceActivity::class.java))
+            startActivity(Intent(this, SettingsActivity::class.java))
         }
         findViewById<View>(R.id.btnAddList).setOnClickListener {
             startActivity(Intent(this, SourceActivity::class.java))
@@ -256,7 +262,7 @@ class HomeActivity : AppCompatActivity() {
             // sem trailer: diz o motivo em vez de ficar parado sem explicação
             info != null -> heroHint(
                 if (Tmdb.enabled) "Sem trailer disponível para este título."
-                else "A lista não traz trailer. Coloque a chave do TMDB ao adicionar a lista para ver trailers."
+                else "A lista não traz trailer. Coloque a chave do TMDB em Configurações (engrenagem) para ver trailers."
             )
             !Tmdb.enabled && !heroInfos.containsKey(heroKey(item)) -> Unit      // ainda pedindo as informações
             else -> Unit
@@ -437,7 +443,7 @@ class HomeActivity : AppCompatActivity() {
         this.rows = rows
         catAdapter = null
         catList.adapter = null
-        rowsAdapter = RowsAdapter(rows, ::onItemFocused, ::onItemClicked)
+        rowsAdapter = RowsAdapter(rows, ::onItemFocused, ::onItemClicked, ::loadSynopsis)
         rowsList.adapter = rowsAdapter
         rowsList.visibility = View.VISIBLE
         gridList.visibility = View.GONE
@@ -547,6 +553,7 @@ class HomeActivity : AppCompatActivity() {
         if (cfg != loadedCfg) {            // primeira vez, lista ou perfil trocados
             loadedCfg = cfg
             repo = ContentRepository(applicationContext, cfg)
+            SearchActivity.repo = repo         // a busca reaproveita o catálogo já em memória
             live.reset()
             currentTab = -1
             selectTab(HOME)
@@ -625,7 +632,7 @@ class HomeActivity : AppCompatActivity() {
 
     private fun showRows(rows: List<HomeRow>) {
         this.rows = rows
-        rowsAdapter = RowsAdapter(rows, ::onItemFocused, ::onItemClicked)
+        rowsAdapter = RowsAdapter(overviewRows(rows), ::onItemFocused, ::onItemClicked, ::loadSynopsis)
         rowsList.adapter = rowsAdapter
 
         val cats = if (rows.isEmpty()) emptyList() else
@@ -651,6 +658,20 @@ class HomeActivity : AppCompatActivity() {
             live.setCategories(entries, catIndex, ::selectCategory)
         }
         applyCategory()
+    }
+
+    /**
+     * Filmes e Séries, visão "Todos": o que já está em "Adicionados recentemente" não se repete nas
+     * fileiras das categorias. Ao abrir uma categoria (grade) ela continua completa.
+     */
+    private fun overviewRows(rows: List<HomeRow>): List<HomeRow> {
+        if (currentTab != 1 && currentTab != 2) return rows
+        val recent = rows.firstOrNull { it.highlight.isNotBlank() && it.style == RowStyle.POSTER } ?: return rows
+        val seen = recent.items.mapTo(HashSet()) { titleKey(it.title).ifEmpty { it.id } }
+        return rows.mapNotNull { r ->
+            if (r === recent || r.style != RowStyle.POSTER) r
+            else r.copy(items = r.items.filter { titleKey(it.title).ifEmpty { it.id } !in seen }).takeIf { it.items.isNotEmpty() }
+        }
     }
 
     private fun selectCategory(i: Int) {
@@ -716,6 +737,12 @@ class HomeActivity : AppCompatActivity() {
             is ResumeRef -> play(item, p.stream.url, p.positionMs, if (p.tab >= 0) p.tab else currentTab)
             is SeriesRef -> startActivity(DetailsActivity.intent(this, item, seriesId = p.seriesId))
         }
+    }
+
+    /** Sinopse do card aberto (só filmes e séries; canais ao vivo não têm). */
+    private fun loadSynopsis(item: HomeItem, cb: (String, String) -> Unit) {
+        if (currentTab == 0) return
+        Synopsis.request(repo, item, cb)
     }
 
     private fun play(item: HomeItem, url: String, startMs: Long, tab: Int = currentTab) {

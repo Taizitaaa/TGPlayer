@@ -94,10 +94,19 @@ class ContentRepository(private val ctx: Context, private val cfg: SourceConfig)
     private val pending = HashMap<Int, Deferred<List<HomeRow>>>()
     private val refreshLock = Mutex()
 
-    private suspend fun build(tab: Int, staleOk: Boolean): List<HomeRow> =
+    private suspend fun build(tab: Int, staleOk: Boolean): List<HomeRow> = dedupe(tab,
         if (cfg.type == SourceType.XTREAM) when (tab) {
             0 -> xtream.liveRows(staleOk); 1 -> xtream.movieRows(staleOk); else -> xtream.seriesRows(staleOk)
-        } else m3uRows(tab)
+        } else m3uRows(tab))
+
+    /** Listas IPTV repetem o mesmo filme/série (ids diferentes, mesmo título): mostra uma vez por fileira. */
+    private fun dedupe(tab: Int, rows: List<HomeRow>): List<HomeRow> {
+        if (tab == 0) return rows                       // canais: o mesmo nome pode ser outra qualidade/stream
+        return rows.map { r ->
+            val seen = HashSet<String>()
+            r.copy(items = r.items.filter { seen.add(titleKey(it.title).ifEmpty { it.id }) })
+        }.filter { it.items.isNotEmpty() }
+    }
 
     suspend fun rows(tab: Int): List<HomeRow> {
         rowsCache[tab]?.let { return it }
@@ -205,3 +214,7 @@ class ContentRepository(private val ctx: Context, private val cfg: SourceConfig)
                 isSeries = true, payload = SeriesRef(title, episodes))
         }
 }
+
+/** Título sem acento, caixa e pontuação: "Ação  Total!" e "acao total" contam como o mesmo. */
+internal fun titleKey(t: String) = java.text.Normalizer.normalize(t, java.text.Normalizer.Form.NFD)
+    .replace(Regex("\\p{Mn}+"), "").lowercase().replace(Regex("[^a-z0-9]+"), "")

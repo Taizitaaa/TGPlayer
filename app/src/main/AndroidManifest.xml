@@ -53,6 +53,19 @@
             android:windowSoftInputMode="adjustResize" />
 
         <activity
+            android:name=".home.SettingsActivity"
+            android:exported="false"
+            android:theme="@style/Theme.XtreamTV.Panel"
+            android:screenOrientation="landscape"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
+            android:name=".home.SearchActivity"
+            android:exported="false"
+            android:screenOrientation="landscape"
+            android:windowSoftInputMode="stateHidden|adjustResize" />
+
+        <activity
             android:name=".home.DetailsActivity"
             android:exported="false"
             android:screenOrientation="landscape" />

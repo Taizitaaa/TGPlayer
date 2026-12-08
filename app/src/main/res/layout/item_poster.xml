@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Pôster vertical 84x128dp. O foco aumenta a escala via código (PosterAdapter). -->
+<!-- Pôster vertical 84x128dp. Ao receber o foco, o quadro abre na horizontal e mostra a sinopse (PosterAdapter). -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="84dp"
     android:layout_height="wrap_content"
@@ -17,42 +17,93 @@
         android:focusable="true"
         android:padding="1.5dp">
 
-        <ImageView
-            android:id="@+id/image"
+        <!-- pôster: sempre 84dp; fica à esquerda (ou à direita quando o card abre para a esquerda) -->
+        <FrameLayout
+            android:id="@+id/posterBox"
+            android:layout_width="81dp"
+            android:layout_height="match_parent"
+            android:layout_gravity="start">
+
+            <ImageView
+                android:id="@+id/image"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:importantForAccessibility="no"
+                android:scaleType="centerCrop" />
+
+            <TextView
+                android:id="@+id/imageTitle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_gravity="bottom"
+                android:gravity="center"
+                android:maxLines="2"
+                android:padding="6dp"
+                android:textAllCaps="true"
+                android:textColor="#FFFFFFFF"
+                android:textSize="9sp"
+                android:textStyle="bold"
+                android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/badge"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_badge_series"
+                android:paddingStart="8dp"
+                android:paddingTop="1dp"
+                android:paddingEnd="8dp"
+                android:paddingBottom="1dp"
+                android:text="Série"
+                android:textColor="#14200A"
+                android:textSize="9sp"
+                android:textStyle="bold"
+                android:visibility="gone" />
+        </FrameLayout>
+
+        <!-- painel de informações: só aparece com o card aberto -->
+        <LinearLayout
+            android:id="@+id/info"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:importantForAccessibility="no"
-            android:scaleType="centerCrop" />
+            android:background="#FF1F1F1F"
+            android:orientation="vertical"
+            android:paddingStart="10dp"
+            android:paddingTop="8dp"
+            android:paddingEnd="10dp"
+            android:paddingBottom="6dp"
+            android:visibility="gone">
 
-        <TextView
-            android:id="@+id/imageTitle"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_gravity="bottom"
-            android:gravity="center"
-            android:maxLines="2"
-            android:padding="6dp"
-            android:textAllCaps="true"
-            android:textColor="#FFFFFFFF"
-            android:textSize="9sp"
-            android:textStyle="bold"
-            android:visibility="gone" />
+            <TextView
+                android:id="@+id/infoTitle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="2"
+                android:textColor="#FFFFFFFF"
+                android:textSize="12sp"
+                android:textStyle="bold" />
 
+            <TextView
+                android:id="@+id/infoMeta"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:ellipsize="end"
+                android:singleLine="true"
+                android:textColor="@color/pb_accent"
+                android:textSize="10sp" />
 
-        <TextView
-            android:id="@+id/badge"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:background="@drawable/bg_badge_series"
-            android:paddingStart="8dp"
-            android:paddingTop="1dp"
-            android:paddingEnd="8dp"
-            android:paddingBottom="1dp"
-            android:text="Série"
-            android:textColor="#14200A"
-            android:textSize="9sp"
-            android:textStyle="bold"
-            android:visibility="gone" />
+            <TextView
+                android:id="@+id/infoDesc"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_marginTop="4dp"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:textColor="#FFD0D0D0"
+                android:textSize="10sp" />
+        </LinearLayout>
     </FrameLayout>
 
     <TextView

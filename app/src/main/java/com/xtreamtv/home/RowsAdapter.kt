@@ -18,7 +18,8 @@ import com.xtreamtv.R
 class RowsAdapter(
     private val rows: List<HomeRow>,
     private val onFocus: (HomeItem) -> Unit,
-    private val onClick: (HomeItem) -> Unit
+    private val onClick: (HomeItem) -> Unit,
+    private val synopsis: ((HomeItem, (String, String) -> Unit) -> Unit)? = null
 ) : RecyclerView.Adapter<RowsAdapter.VH>() {
 
     // pool compartilhado entre todas as fileiras: views de pôster são reaproveitadas entre elas
@@ -38,7 +39,7 @@ class RowsAdapter(
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
         val v = LayoutInflater.from(parent.context).inflate(R.layout.item_row, parent, false)
-        val adapter = PosterAdapter(RowStyle.values()[viewType], onFocus, onClick)
+        val adapter = PosterAdapter(RowStyle.values()[viewType], onFocus, onClick, synopsis)
         val vh = VH(v, adapter)
         vh.list.layoutManager = LinearLayoutManager(parent.context, RecyclerView.HORIZONTAL, false).apply {
             initialPrefetchItemCount = 6          // pré-carrega itens da fileira antes de ela aparecer
