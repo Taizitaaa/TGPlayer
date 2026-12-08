@@ -47,7 +47,9 @@ import androidx.media3.exoplayer.ExoPlaybackException
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
+import androidx.media3.ui.DefaultTimeBar
 import androidx.media3.ui.PlayerView
+import androidx.media3.ui.TimeBar
 import com.xtreamtv.R
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
@@ -91,25 +93,8 @@ class VodPlayerActivity : AppCompatActivity() {
     private var playInfoOpen = false
     private var vodInfo: VodInfo? = null
     private var vodJob: Job? = null
-
-    /** Atualiza o "-1:05:55" (tempo restante) do controle. */
-    private val tick = object : Runnable {
-        override fun run() {
-            val p = player
-            if (p != null && tab != 0) {
-                val d = p.duration
-                if (d > 0) playerView.findViewById<TextView>(R.id.ctlRemaining)
-                    ?.text = "-" + clock(d - p.currentPosition)
-            }
-            handler.postDelayed(this, 1000)
-        }
-    }
-
-    private fun clock(ms: Long): String {
-        val s = (ms / 1000).coerceAtLeast(0)
-        val h = s / 3600; val m = (s % 3600) / 60; val sec = s % 60
-        return if (h > 0) "%d:%02d:%02d".format(h, m, sec) else "%d:%02d".format(m, sec)
-    }
+    private var scrub: ScrubPreview? = null
+    private var userAgent = "Mozilla/5.0"
 
     private val hideInfo = Runnable { findViewById<View>(R.id.infoPanel).visibility = View.GONE }
 
@@ -156,6 +141,11 @@ class VodPlayerActivity : AppCompatActivity() {
 
         // controles no estilo Apple TV: título, botões (legendas/áudio/qualidade) e menu de vidro
         playerView.findViewById<TextView>(R.id.ctlTitle)?.text = item.title
+        playerView.findViewById<TextView>(R.id.ctlSubtitle)?.apply {
+            text = item.subtitle
+            visibility = if (item.subtitle.isBlank()) View.GONE else View.VISIBLE
+        }
+        setupScrubPreview()
         playerView.findViewById<View>(R.id.btnSubs)?.setOnClickListener { toggleMenu(MenuKind.SUBS) }
         playerView.findViewById<View>(R.id.btnAudio)?.setOnClickListener { toggleMenu(MenuKind.AUDIO) }
         playerView.findViewById<View>(R.id.btnQuality)?.setOnClickListener { toggleMenu(MenuKind.VIDEO) }
@@ -191,6 +181,7 @@ class VodPlayerActivity : AppCompatActivity() {
 
         val cfg = SourceStore(this).load()
         val ua = cfg?.userAgent?.ifBlank { null } ?: "Mozilla/5.0"
+        userAgent = ua
 
         val client = OkHttpClient.Builder()
             .connectTimeout(15, TimeUnit.SECONDS)
@@ -213,6 +204,8 @@ class VodPlayerActivity : AppCompatActivity() {
             .setRenderersFactory(DefaultRenderersFactory(this).setEnableDecoderFallback(true))
             .setMediaSourceFactory(mediaSources)
             .setLoadControl(loadControl)
+            .setSeekBackIncrementMs(15_000)              // botões ↺15 / 15↻ do controle
+            .setSeekForwardIncrementMs(15_000)
             .setAudioAttributes(
                 AudioAttributes.Builder()
                     .setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(),
@@ -259,8 +252,32 @@ class VodPlayerActivity : AppCompatActivity() {
         p.playWhenReady = true
         applyBoost()
         showInfo()
-        handler.removeCallbacks(tick)
-        handler.post(tick)
+    }
+
+    /** Miniatura acima da barra ao avançar/voltar (só filmes e séries). */
+    private fun setupScrubPreview() {
+        if (tab == 0) return
+        val card = playerView.findViewById<View>(R.id.scrubPreview) ?: return
+        val timeBar = playerView.findViewById<DefaultTimeBar>(R.id.exo_progress) ?: return
+        val sp = ScrubPreview(
+            scope = lifecycleScope,
+            card = card,
+            image = playerView.findViewById(R.id.scrubImage),
+            timeText = playerView.findViewById(R.id.scrubTime),
+            bar = timeBar,
+            posterUrl = item.imageUrl,
+            url = { url },
+            userAgent = { userAgent },
+            useFrames = { prefs.scrubFrames }
+        )
+        scrub = sp
+        timeBar.addListener(object : TimeBar.OnScrubListener {
+            override fun onScrubStart(timeBar: TimeBar, position: Long) {
+                sp.begin(); sp.update(position, player?.duration ?: 0L)
+            }
+            override fun onScrubMove(timeBar: TimeBar, position: Long) = sp.update(position, player?.duration ?: 0L)
+            override fun onScrubStop(timeBar: TimeBar, position: Long, canceled: Boolean) = sp.end()
+        })
     }
 
     // ---------- 4K HDR direto, taxa de quadros, surround e volume 150% ----------
@@ -350,6 +367,10 @@ class VodPlayerActivity : AppCompatActivity() {
         out += Entry("Volume até 150%", prefs.boost150, 0) {
             prefs.boost150 = !prefs.boost150
             applyBoost()
+        }
+        out += Entry("Miniaturas ao avançar", prefs.scrubFrames, 0) {
+            prefs.scrubFrames = !prefs.scrubFrames
+            scrub?.resetFrames()
         }
         return out
     }
@@ -760,6 +781,7 @@ class VodPlayerActivity : AppCompatActivity() {
     // ---------- ciclo de vida ----------
     override fun onStop() {
         handler.removeCallbacksAndMessages(null)
+        scrub?.closeSource()
         saveProgress()
         livePlayback?.release()
         livePlayback = null
@@ -769,6 +791,11 @@ class VodPlayerActivity : AppCompatActivity() {
         player?.release()
         player = null
         super.onStop()
+    }
+
+    override fun onDestroy() {
+        scrub?.destroy(); scrub = null
+        super.onDestroy()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -811,7 +838,7 @@ class VodPlayerActivity : AppCompatActivity() {
         return super.dispatchKeyEvent(event)
     }
 
-    // Teclas de mídia e D-pad: OK mostra os controles; esquerda/direita pulam 10s em VOD.
+    // Teclas de mídia e D-pad: OK mostra os controles; esquerda/direita pulam 15s em VOD.
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         val p = player
         if (tab == 0) {
@@ -823,8 +850,8 @@ class VodPlayerActivity : AppCompatActivity() {
         }
         if (p != null && tab != 0 && !playInfoOpen && !playerView.isControllerFullyVisible) {
             when (keyCode) {
-                KeyEvent.KEYCODE_DPAD_LEFT -> { p.seekTo((p.currentPosition - 10_000).coerceAtLeast(0)); return true }
-                KeyEvent.KEYCODE_DPAD_RIGHT -> { p.seekTo(p.currentPosition + 10_000); return true }
+                KeyEvent.KEYCODE_DPAD_LEFT -> { p.seekTo((p.currentPosition - 15_000).coerceAtLeast(0)); return true }
+                KeyEvent.KEYCODE_DPAD_RIGHT -> { p.seekTo(p.currentPosition + 15_000); return true }
                 KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> { playerView.showController(); return true }
             }
         }

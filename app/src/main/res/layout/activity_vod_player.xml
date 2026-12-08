@@ -13,6 +13,10 @@
         app:resize_mode="fit"
         app:surface_type="surface_view"
         app:controller_layout_id="@layout/player_controls"
+        app:play_icon="@drawable/ic_ctl_play"
+        app:pause_icon="@drawable/ic_ctl_pause"
+        app:rewind_icon="@drawable/ic_ctl_rew15"
+        app:fastforward_icon="@drawable/ic_ctl_ffwd15"
         app:show_buffering="when_playing"
         app:show_timeout="4000"
         app:use_controller="true" />

@@ -28,6 +28,10 @@
                 android:resource="@xml/file_paths" />
         </provider>
 
+        <receiver
+            android:name=".home.InstallResultReceiver"
+            android:exported="false" />
+
         <activity
             android:name=".home.ProfileActivity"
             android:exported="true"

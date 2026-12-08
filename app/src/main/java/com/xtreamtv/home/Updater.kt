@@ -1,7 +1,9 @@
 package com.xtreamtv.home
 
 import android.app.Activity
+import android.app.PendingIntent
 import android.content.Intent
+import android.content.pm.PackageInstaller
 import android.net.Uri
 import android.provider.Settings
 import android.widget.Toast
@@ -115,6 +117,7 @@ object Updater {
                                 }
                             }
                         }
+                        if (total > 0 && done != total) return@withContext null      // download incompleto
                     }
                     out
                 } catch (e: Exception) { null }
@@ -125,7 +128,34 @@ object Updater {
         }
     }
 
+    /** Instala pelo PackageInstaller: se falhar, o [InstallResultReceiver] mostra o motivo real. */
     private fun install(activity: Activity, apk: File) {
+        try {
+            val ctx = activity.applicationContext
+            val installer = ctx.packageManager.packageInstaller
+            val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
+            params.setSize(apk.length())
+            val id = installer.createSession(params)
+            installer.openSession(id).use { session ->
+                apk.inputStream().use { input ->
+                    session.openWrite("XtreamTV.apk", 0, apk.length()).use { out ->
+                        input.copyTo(out)
+                        session.fsync(out)
+                    }
+                }
+                val flags = PendingIntent.FLAG_UPDATE_CURRENT or
+                    (if (android.os.Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
+                val pi = PendingIntent.getBroadcast(
+                    ctx, id, Intent(ctx, InstallResultReceiver::class.java), flags
+                )
+                session.commit(pi.intentSender)
+            }
+        } catch (e: Exception) {
+            installViaIntent(activity, apk)          // plano B: instalador clássico
+        }
+    }
+
+    private fun installViaIntent(activity: Activity, apk: File) {
         val uri = FileProvider.getUriForFile(activity, "${activity.packageName}.fileprovider", apk)
         val i = Intent(Intent.ACTION_VIEW)
             .setDataAndType(uri, "application/vnd.android.package-archive")

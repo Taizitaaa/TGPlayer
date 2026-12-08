@@ -20,4 +20,13 @@ class PlayerPrefs(ctx: Context) {
     var boost150: Boolean
         get() = sp.getBoolean("boost150", false)
         set(v) = sp.edit().putBoolean("boost150", v).apply()
+
+    /**
+     * Miniatura real da cena ao avançar/voltar. Abre uma SEGUNDA conexão com o servidor só para ler os quadros,
+     * o que pode derrubar a reprodução em contas de IPTV com 1 conexão: por isso vem desligada.
+     * Desligada, a miniatura mostra a capa do título com o tempo.
+     */
+    var scrubFrames: Boolean
+        get() = sp.getBoolean("scrub_frames", false)
+        set(v) = sp.edit().putBoolean("scrub_frames", v).apply()
 }
