@@ -23,6 +23,15 @@ class SettingsActivity : AppCompatActivity() {
 
         edTmdb.setText(Tmdb.key)
 
+        // aviso de que a lista está sendo carregada (some sozinho quando termina)
+        val loading = findViewById<TextView>(R.id.txtLoading)
+        lifecycleScope.launch {
+            LoadStatus.text.collect { t ->
+                loading.text = t.orEmpty()
+                loading.visibility = if (t == null) android.view.View.GONE else android.view.View.VISIBLE
+            }
+        }
+
         findViewById<TextView>(R.id.btnSaveTmdb).setOnClickListener { saveTmdb() }
         findViewById<TextView>(R.id.btnChangeList).setOnClickListener {
             startActivity(Intent(this, SourceActivity::class.java))

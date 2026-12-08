@@ -392,7 +392,7 @@ class HomeActivity : AppCompatActivity() {
             if (snap != null) {
                 applyHome(listOfNotNull(resumeRow()), snap.hero)
                 snapshotShown = true
-            } else findViewById<View>(R.id.loading).visibility = View.VISIBLE
+            }   // sem tela de "carregando": o catálogo chega em segundo plano
         }
         lifecycleScope.launch {
             val (movies, series) = try {
@@ -507,8 +507,29 @@ class HomeActivity : AppCompatActivity() {
 
     private fun inContent(v: View) = isInside(v, rowsList) || isInside(v, gridList) || live.contains(v)
 
+    private fun isDpad(code: Int) = code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_RIGHT ||
+        code == KeyEvent.KEYCODE_DPAD_UP || code == KeyEvent.KEYCODE_DPAD_DOWN || code == KeyEvent.KEYCODE_DPAD_CENTER
+
+    /** Devolve o foco a algo que exista na tela: o conteúdo visível, senão a aba atual, senão o botão de início. */
+    private fun recoverFocus() {
+        val empty = findViewById<View>(R.id.emptyState)
+        val ok = when {
+            empty.visibility == View.VISIBLE -> findViewById<View>(R.id.btnAddList).requestFocus()
+            currentTab == 0 && live.visible -> { live.focusList(); true }
+            gridList.visibility == View.VISIBLE && gridList.childCount > 0 -> gridList.requestFocus()
+            rowsList.visibility == View.VISIBLE && rowsList.childCount > 0 -> rowsList.requestFocus()
+            else -> false
+        }
+        if (!ok) (tabs.getOrNull(currentTab) ?: findViewById(R.id.btnHome)).requestFocus()
+    }
+
     /** "Esquerda" no começo de uma fileira/grade não tem para onde ir: abre a lista de categorias. */
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        // rede de segurança: se o foco se perdeu (lista trocada, item reciclado), o controle "não faz nada".
+        // Na primeira tecla de direção devolvemos o foco à aba atual em vez de ignorar o botão.
+        if (event.action == KeyEvent.ACTION_DOWN && currentFocus == null && isDpad(event.keyCode)) {
+            recoverFocus(); return true
+        }
         if (event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT && event.action == KeyEvent.ACTION_DOWN) {
             val f = currentFocus
             if (f != null && inContent(f) && currentTab != HOME && currentTab != 0) {
@@ -621,6 +642,9 @@ class HomeActivity : AppCompatActivity() {
         }
         findViewById<TextView>(R.id.loadingText).text =
             parts.joinToString("   ") { (name, tab) -> "$name ${p[tab] ?: 0}%" }
+        // o aviso aparece em Configurações enquanto alguma parte ainda não chegou a 100%
+        val busy = repo != null && parts.any { (_, tab) -> (p[tab] ?: 0) < 100 }
+        LoadStatus.set(if (busy) "Carregando a lista…  " + parts.joinToString("   ") { (name, tab) -> "$name ${p[tab] ?: 0}%" } else null)
     }
 
     private fun loadRows(tab: Int) {
@@ -628,11 +652,13 @@ class HomeActivity : AppCompatActivity() {
         if (tab == HOME) { loadHome(); return }
         val r = repo ?: return
         // só mostra o "carregando" se ainda não há nada em cache para esta aba
-        if (!r.isCached(tab)) findViewById<View>(R.id.loading).visibility = View.VISIBLE
         lifecycleScope.launch {
+            var shown: List<HomeRow> = emptyList()
             val rows = try {
                 val catalog = r.rows(tab)                       // roda fora da thread principal
-                if (tab == 0) catalog else listOfNotNull(history.row(tab)) + catalog
+                val hist = if (tab == 0) emptyList() else listOfNotNull(history.row(tab))
+                shown = hist + overviewOf(tab, catalog)         // a "visão geral" também é calculada fora da thread principal
+                hist + catalog
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: OutOfMemoryError) {
@@ -648,15 +674,18 @@ class HomeActivity : AppCompatActivity() {
                 val what = listOf("canais", "filmes", "séries")[tab]
                 Toast.makeText(this@HomeActivity, "Esta lista não tem $what.", Toast.LENGTH_SHORT).show()
             }
-            showRows(rows)
+            showRows(rows, shown)
             r.prefetch(1, 2, 0)                           // aquece as outras abas em segundo plano
         }
     }
 
-    private fun showRows(rows: List<HomeRow>) {
+    private fun showRows(rows: List<HomeRow>, overview: List<HomeRow>) {
+        // trocar o adapter derruba o foco; guarda se ele estava no conteúdo para devolver depois
+        val hadFocus = currentFocus?.let { inContent(it) } == true
         this.rows = rows
-        rowsAdapter = RowsAdapter(overviewRows(rows), ::onItemFocused, ::onItemClicked, ::loadSynopsis)
+        rowsAdapter = RowsAdapter(overview, ::onItemFocused, ::onItemClicked, ::loadSynopsis)
         rowsList.adapter = rowsAdapter
+        if (hadFocus && currentTab != 0) rowsList.post { if (currentFocus == null) recoverFocus() }
 
         val cats = if (rows.isEmpty()) emptyList() else
             listOf("Todos" to rows.sumOf { it.items.size }) +
@@ -687,8 +716,18 @@ class HomeActivity : AppCompatActivity() {
      * Filmes e Séries, visão "Todos": o que já está em "Adicionados recentemente" não se repete nas
      * fileiras das categorias. Ao abrir uma categoria (grade) ela continua completa.
      */
+    private val overviewCache = HashMap<Int, Pair<List<HomeRow>, List<HomeRow>>>()
+
+    /** Calcula (uma vez por catálogo, fora da thread principal) a visão "Todos" sem repetir os títulos recentes. */
+    private suspend fun overviewOf(tab: Int, catalog: List<HomeRow>): List<HomeRow> {
+        if (tab != 1 && tab != 2) return catalog
+        overviewCache[tab]?.takeIf { it.first === catalog }?.let { return it.second }
+        val result = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { overviewRows(catalog) }
+        overviewCache[tab] = catalog to result
+        return result
+    }
+
     private fun overviewRows(rows: List<HomeRow>): List<HomeRow> {
-        if (currentTab != 1 && currentTab != 2) return rows
         val recent = rows.firstOrNull { it.highlight.isNotBlank() && it.style == RowStyle.POSTER } ?: return rows
         val seen = recent.items.mapTo(HashSet()) { titleKey(it.title).ifEmpty { it.id } }
         return rows.mapNotNull { r ->

@@ -70,7 +70,7 @@ class ContentRepository(private val ctx: Context, private val cfg: SourceConfig)
                 shortEpgCache[ref.epgId] = System.currentTimeMillis() to e
                 e
             } else {
-                loadM3u()                                   // garante os endereços do guia
+                if (m3uEpgUrls.isEmpty()) loadM3u()         // garante os endereços do guia (já vêm da cópia salva)
                 val map = epgLock.withLock {
                     xmltv ?: withContext(Dispatchers.IO) {
                         Xmltv.load(m3uEpgUrls, http, ctx.cacheDir)
@@ -132,11 +132,20 @@ class ContentRepository(private val ctx: Context, private val cfg: SourceConfig)
             pending.getOrPut(tab) {
                 scope.async {
                     try {
-                        // usa o cache em disco (mesmo vencido) para abrir na hora; atualiza depois
+                        // 1) cópia salva da última vez: abre na hora, sem rede e sem interpretar a lista de novo
+                        val saved = withContext(Dispatchers.IO) { CatalogStore.load(ctx, cfg, tab) }
+                        if (saved != null) {
+                            if (m3uEpgUrls.isEmpty() && saved.extras.isNotEmpty()) m3uEpgUrls = saved.extras
+                            rowsCache[tab] = saved.rows
+                            setProgress(tab, 100)
+                            refreshInBackground(tab, saved.savedAt)
+                            return@async saved.rows
+                        }
+                        // 2) primeira vez (ou cópia perdida): carrega e já guarda para a próxima abertura
                         val r = build(tab, staleOk = true)
                         setProgress(tab, 100)
-                        if (r.isNotEmpty()) rowsCache[tab] = r
-                        refreshInBackground(tab)
+                        if (r.isNotEmpty()) { rowsCache[tab] = r; saveCatalog(tab, r) }
+                        refreshInBackground(tab, JUST_BUILT)
                         r
                     } finally {
                         synchronized(pending) { pending.remove(tab) }
@@ -147,16 +156,27 @@ class ContentRepository(private val ctx: Context, private val cfg: SourceConfig)
         return job.await()          // se a tela sair, o carregamento continua e deixa tudo pronto
     }
 
-    /** Cache vencido: baixa a lista nova em segundo plano; a próxima visita à aba já a usa. */
-    private fun refreshInBackground(tab: Int) {
-        if (cfg.type != SourceType.XTREAM) return
-        val action = when (tab) { 0 -> "get_live_streams"; 1 -> "get_vod_streams"; else -> "get_series" }
-        if (xtream.isFresh(action)) return
+    private suspend fun saveCatalog(tab: Int, rows: List<HomeRow>) = withContext(Dispatchers.IO) {
+        CatalogStore.save(ctx, cfg, tab, rows, if (cfg.type == SourceType.XTREAM) emptyList() else m3uEpgUrls)
+    }
+
+    /**
+     * Atualiza a lista em segundo plano, sem a pessoa perceber. Xtream: quando o cache de rede venceu;
+     * M3U: a cada [M3U_TTL_MS]. A tela já aberta não muda; a próxima visita usa a versão nova.
+     */
+    private fun refreshInBackground(tab: Int, savedAt: Long) {
+        when (cfg.type) {
+            SourceType.XTREAM -> {
+                val action = when (tab) { 0 -> "get_live_streams"; 1 -> "get_vod_streams"; else -> "get_series" }
+                if (xtream.isFresh(action)) return
+            }
+            else -> if (savedAt == JUST_BUILT || System.currentTimeMillis() - savedAt < M3U_TTL_MS) return
+        }
         scope.launch {
             kotlinx.coroutines.delay(REFRESH_DELAY_MS)       // deixa a tela abrir e a rede livre antes de baixar listas grandes de novo
             refreshLock.withLock {
-                runCatching { build(tab, staleOk = false) }.getOrNull()
-                    ?.takeIf { it.isNotEmpty() }?.let { rowsCache[tab] = it }
+                val fresh = runCatching { build(tab, staleOk = false) }.getOrNull()
+                if (!fresh.isNullOrEmpty()) { rowsCache[tab] = fresh; saveCatalog(tab, fresh) }
             }
         }
     }
@@ -172,6 +192,8 @@ class ContentRepository(private val ctx: Context, private val cfg: SourceConfig)
     private companion object {
         const val PREFETCH_DELAY_MS = 4_000L
         const val REFRESH_DELAY_MS = 20_000L
+        const val M3U_TTL_MS = 6 * 60 * 60 * 1000L           // lista M3U: confere de novo a cada 6 horas
+        const val JUST_BUILT = -1L
     }
 
     suspend fun episodes(ref: SeriesRef): List<Episode> = when {
@@ -241,4 +263,8 @@ class ContentRepository(private val ctx: Context, private val cfg: SourceConfig)
 
 /** Título sem acento, caixa e pontuação: "Ação  Total!" e "acao total" contam como o mesmo. */
 internal fun titleKey(t: String) = java.text.Normalizer.normalize(t, java.text.Normalizer.Form.NFD)
-    .replace(Regex("\\p{Mn}+"), "").lowercase().replace(Regex("[^a-z0-9]+"), "")
+    .replace(ACCENTS, "").lowercase().replace(NON_ALNUM, "")
+
+// compiladas uma vez só: antes um Regex novo era criado a cada título (dezenas de milhares por aba)
+private val ACCENTS = Regex("\\p{Mn}+")
+private val NON_ALNUM = Regex("[^a-z0-9]+")
