@@ -306,12 +306,12 @@ class XtreamApi(
         val ext = if (hls) "m3u8" else "ts"
         val items = parseList(u, fileD.await(), emptyList<Pair<HomeItem, String>>()) { r ->
             val out = ArrayList<Pair<HomeItem, String>>()
-            r.forEachObject(arrayOf("stream_id", "name", "category_id")) { v ->
+            r.forEachObject(arrayOf("stream_id", "name", "category_id", "stream_icon")) { v ->
                 out += HomeItem(
                     id = v[0],
                     title = v[1],
                     subtitle = cats[v[2]].orEmpty(),
-                    imageUrl = null,                  // canais ao vivo: sem imagem (só filmes e séries)
+                    imageUrl = v[3].ifBlank { null },   // logo do canal
                     payload = StreamRef("$base/live/$user/$pass/${v[0]}.$ext", epgId = v[0])
                 ) to v[2]
             }

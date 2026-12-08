@@ -43,6 +43,10 @@ object Tmdb {
     // por título: não repete a busca ao voltar para o mesmo filme/série
     private val cache = ConcurrentHashMap<String, VodInfo>()
     private val misses = ConcurrentHashMap.newKeySet<String>()
+    private val FAILED = VodInfo("", "", "", "")
+
+    /** Último erro ao falar com o TMDB (vazio = tudo certo). Aparece em Configurações. */
+    @Volatile var lastError: String = ""
 
     private const val API = "https://api.themoviedb.org/3"
     private const val IMG = "https://image.tmdb.org/t/p/w1280"
@@ -58,9 +62,11 @@ object Tmdb {
         val ck = (if (isSeries) "s|" else "m|") + name.lowercase() + "|" + (base?.year?.ifBlank { yearInTitle } ?: yearInTitle)
         if (ck in misses) return base
         val found = cache[ck] ?: withContext(Dispatchers.IO) {
-            try { lookup(name, base?.year?.ifBlank { null } ?: yearInTitle, isSeries) } catch (e: Exception) { null }
+            try { lookup(name, base?.year?.ifBlank { null } ?: yearInTitle, isSeries).also { lastError = "" } }
+            catch (e: Exception) { lastError = e.message ?: e.javaClass.simpleName; FAILED }
         }
-        if (found == null) { misses.add(ck); return base }
+        if (found === FAILED) return base                 // sem rede / chave recusada: tenta de novo no próximo foco
+        if (found == null) { misses.add(ck); return base } // o TMDB respondeu, mas não tem esse título
         cache[ck] = found
         return merge(base, found)
     }
@@ -143,9 +149,27 @@ object Tmdb {
             if (key.startsWith("eyJ")) header("Authorization", "Bearer $key") // token v4
         }.build()
         http.newCall(req).execute().use { r ->
-            if (!r.isSuccessful) return null
+            if (!r.isSuccessful) throw java.io.IOException(
+                when (r.code) {
+                    401, 403 -> "o TMDB recusou a chave (erro ${r.code})"
+                    404 -> if (key.isEmpty()) "o servidor do app não achou a rota (erro 404)" else "não encontrado (erro 404)"
+                    429 -> "muitas consultas ao TMDB (erro 429)"
+                    else -> "erro ${r.code} do TMDB"
+                })
             return JSONObject(r.body?.string().orEmpty())
         }
+    }
+
+    /** Teste de ponta a ponta para as Configurações: busca um filme conhecido e confere se veio elenco com foto. */
+    suspend fun selfTest(): String = withContext(Dispatchers.IO) {
+        if (!enabled) return@withContext "TMDB desligado: coloque a chave acima."
+        try {
+            val info = lookup("Matrix", "1999", false)
+                ?: return@withContext "O TMDB respondeu, mas não achou o filme de teste."
+            val faces = info.castList.count { it.photo.isNotBlank() }
+            if (info.castList.isEmpty()) "Conectou, mas o elenco veio vazio."
+            else "TMDB funcionando: ${info.castList.size} atores, $faces com foto."
+        } catch (e: Exception) { "TMDB falhou: ${e.message ?: e.javaClass.simpleName}" }
     }
 
     private fun lookup(name: String, year: String, series: Boolean): VodInfo? {

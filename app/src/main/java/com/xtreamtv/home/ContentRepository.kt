@@ -112,10 +112,19 @@ class ContentRepository(private val ctx: Context, private val cfg: SourceConfig)
     private val pending = HashMap<Int, Deferred<List<HomeRow>>>()
     private val refreshLock = Mutex()
 
-    private suspend fun build(tab: Int, staleOk: Boolean): List<HomeRow> = dedupe(tab,
+    private suspend fun build(tab: Int, staleOk: Boolean): List<HomeRow> = sortLive(tab, dedupe(tab,
         if (cfg.type == SourceType.XTREAM) when (tab) {
             0 -> xtream.liveRows(staleOk); 1 -> xtream.movieRows(staleOk); else -> xtream.seriesRows(staleOk)
-        } else m3uRows(tab))
+        } else m3uRows(tab)))
+
+    /** Categorias de canais em ordem alfabética (sem diferenciar maiúsculas, acentos nem símbolos no começo). */
+    private fun sortLive(tab: Int, rows: List<HomeRow>): List<HomeRow> {
+        if (tab != 0) return rows
+        val coll = java.text.Collator.getInstance(java.util.Locale("pt", "BR")).apply { strength = java.text.Collator.PRIMARY }
+        fun key(r: HomeRow) = listOf(r.title, r.highlight).filter { it.isNotBlank() }.joinToString(" ")
+            .trimStart { !it.isLetterOrDigit() }
+        return rows.sortedWith { a, b -> coll.compare(key(a), key(b)) }
+    }
 
     /** Listas IPTV repetem o mesmo filme/série (ids diferentes, mesmo título): mostra uma vez por fileira. */
     private fun dedupe(tab: Int, rows: List<HomeRow>): List<HomeRow> {
@@ -257,7 +266,7 @@ class ContentRepository(private val ctx: Context, private val cfg: SourceConfig)
         val entries = loadM3u().filter { it.kind == kind }
         return entries.groupBy { it.group }.map { (group, list) ->
             val items = if (kind == Kind.SERIES) seriesItems(list, group) else list.map {
-                HomeItem(id = it.url, title = it.name, subtitle = group, imageUrl = if (kind == Kind.LIVE) null else it.logo,   // canais: sem imagem
+                HomeItem(id = it.url, title = it.name, subtitle = group, imageUrl = it.logo,
                     payload = StreamRef(it.url, it.tvgId.orEmpty()))
             }
             HomeRow(group, "", RowStyle.POSTER, items)

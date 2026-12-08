@@ -18,7 +18,7 @@ import java.io.IOException
  */
 object CatalogStore {
     private const val MAGIC = 0x58435331          // "XCS1"
-    private const val VERSION = 1
+    private const val VERSION = 2              // 2: canais passaram a guardar a logo
     private const val MAX_STR = 16 * 1024 * 1024  // proteção contra arquivo corrompido
     private const val PREFIX = "catalog_"
 

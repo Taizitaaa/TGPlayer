@@ -146,6 +146,30 @@
         </FrameLayout>
     </LinearLayout>
 
+    <!-- Imagem do item em foco (Filmes e Séries): ocupa o lado direito do painel do topo e se dissolve no fundo -->
+    <FrameLayout
+        android:id="@+id/detailMedia"
+        android:layout_width="match_parent"
+        android:layout_height="250dp"
+        android:layout_gravity="top|start"
+        android:layout_marginStart="300dp"
+        android:visibility="gone">
+
+        <ImageView
+            android:id="@+id/detailImage"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:importantForAccessibility="no"
+            android:scaleType="matrix" />
+
+        <View android:layout_width="360dp" android:layout_height="match_parent"
+            android:background="@drawable/bg_hero_fade" />
+        <View android:layout_width="match_parent" android:layout_height="110dp"
+            android:layout_gravity="bottom" android:background="@drawable/bg_hero_bottom" />
+        <View android:layout_width="match_parent" android:layout_height="72dp"
+            android:background="@drawable/bg_hero_top" />
+    </FrameLayout>
+
     <!-- Barra superior (marca, data e perfil) -->
     <LinearLayout
         android:layout_width="match_parent"

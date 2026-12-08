@@ -65,10 +65,16 @@ class SettingsActivity : AppCompatActivity() {
 
     private fun saveTmdb() {
         val key = edTmdb.text.toString().trim()
-        if (key == Tmdb.key) { status("Nada mudou.", false); return }
+        if (key == Tmdb.key) {      // mesma chave: serve de "testar agora"
+            status("Testando o TMDB…", false)
+            lifecycleScope.launch { val r = Tmdb.selfTest(); status(r, !r.startsWith("TMDB funcionando")) }
+            return
+        }
         if (key.isEmpty()) {
             Tmdb.key = ""
-            status(if (Tmdb.hasProxy) "Usando o TMDB do app." else "TMDB desligado.", false)
+            if (!Tmdb.hasProxy) { status("TMDB desligado.", false); return }
+            status("Usando o TMDB do app. Testando…", false)
+            lifecycleScope.launch { val r = Tmdb.selfTest(); status(r, !r.startsWith("TMDB funcionando")) }
             return
         }
         status("Verificando a chave…", false)
@@ -78,7 +84,9 @@ class SettingsActivity : AppCompatActivity() {
                 status("A chave do TMDB não foi aceita. Confira ou deixe o campo vazio.", true)
             } else {
                 Tmdb.key = key
-                status("Chave do TMDB salva.", false)
+                status("Chave salva. Testando…", false)
+                val result = Tmdb.selfTest()
+                status(result, !result.startsWith("TMDB funcionando"))
             }
         }
     }

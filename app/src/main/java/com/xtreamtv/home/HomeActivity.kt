@@ -69,6 +69,7 @@ class HomeActivity : AppCompatActivity() {
         // sinopse e elenco: o que o item já traz agora; o resto chega do servidor/TMDB quando o foco assenta
         findViewById<TextView>(R.id.txtDesc).text = item.description.takeIf { !it.startsWith("Nota ") }.orEmpty()
         detailCast.bind(emptyList(), false)
+        showDetailImage(item.imageUrl)
         // guia de programação (EPG) dos canais ao vivo
         epgJob?.cancel()
         infoJob?.cancel()
@@ -88,6 +89,7 @@ class HomeActivity : AppCompatActivity() {
                     findViewById<TextView>(R.id.txtDesc).text =
                         info.plot.ifBlank { item.description.takeIf { !it.startsWith("Nota ") }.orEmpty().ifBlank { "Sem sinopse disponível." } }
                     detailCast.bind(CastStrip.membersOf(info), prefs.showCast)
+                    showDetailImage(info.backdrop.ifBlank { item.imageUrl })
                 }
             }
         }
@@ -360,6 +362,42 @@ class HomeActivity : AppCompatActivity() {
                 }
             }
         } else scheduleTrailer()
+    }
+
+    private var detailImageUrl: String? = null
+
+    /** Imagem do painel do topo (Filmes/Séries). Banner horizontal preenche a área; pôster vertical fica inteiro, à direita. */
+    private fun showDetailImage(url: String?) {
+        val iv = findViewById<ImageView>(R.id.detailImage)
+        if (url.isNullOrBlank()) { detailImageUrl = null; iv.setImageDrawable(null); return }
+        if (url == detailImageUrl) return
+        detailImageUrl = url
+        iv.load(url) {
+            crossfade(250)
+            listener(object : ImageRequest.Listener {
+                override fun onSuccess(request: ImageRequest, result: SuccessResult) =
+                    fitDetailImage(iv, result.image.width, result.image.height)
+            })
+        }
+    }
+
+    private fun fitDetailImage(iv: ImageView, imgW: Int, imgH: Int) {
+        iv.post {
+            val vw = iv.width.toFloat(); val vh = iv.height.toFloat()
+            val dw = imgW.toFloat(); val dh = imgH.toFloat()
+            if (vw <= 0f || vh <= 0f || dw <= 0f || dh <= 0f) return@post
+            val m = android.graphics.Matrix()
+            if (dw >= dh) {                                   // banner: preenche, corta mais embaixo que em cima
+                val scale = maxOf(vw / dw, vh / dh)
+                m.setScale(scale, scale)
+                m.postTranslate((vw - dw * scale) / 2f, (vh - dh * scale) * 0.2f)
+            } else {                                          // pôster: altura toda, encostado na direita
+                val scale = vh / dh
+                m.setScale(scale, scale)
+                m.postTranslate(vw - dw * scale - 24f * iv.resources.displayMetrics.density, 0f)
+            }
+            iv.imageMatrix = m
+        }
     }
 
     private fun bindHero(item: HomeItem, info: VodInfo?) {
@@ -650,6 +688,7 @@ class HomeActivity : AppCompatActivity() {
             rowsList.visibility = View.GONE
             gridList.visibility = View.GONE
             findViewById<View>(R.id.detailBox).visibility = View.GONE
+            findViewById<View>(R.id.detailMedia).visibility = View.GONE
             heroBox.visibility = View.GONE
             findViewById<View>(R.id.loading).visibility = View.GONE
             box.findViewById<View>(R.id.btnAddList).requestFocus()
@@ -683,10 +722,12 @@ class HomeActivity : AppCompatActivity() {
             rowsList.visibility = View.GONE
             gridList.visibility = View.GONE
             findViewById<View>(R.id.detailBox).visibility = View.GONE
+            findViewById<View>(R.id.detailMedia).visibility = View.GONE
             if (i == HOME) live.hide()
         } else {
             live.hide()
             findViewById<View>(R.id.detailBox).visibility = View.VISIBLE
+            findViewById<View>(R.id.detailMedia).visibility = View.VISIBLE
         }
         loadRows(i)
     }
