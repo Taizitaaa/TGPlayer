@@ -7,6 +7,9 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.withContext
@@ -31,8 +34,23 @@ class ContentRepository(private val ctx: Context, private val cfg: SourceConfig)
         chain.proceed(if (req.header("User-Agent") != null) req else req.newBuilder().header("User-Agent", ua).build())
     }.build()
 
+    /** Quanto de cada aba já carregou (0..100): 0 Ao vivo, 1 Filmes, 2 Séries. */
+    private val _progress = MutableStateFlow(mapOf(0 to 0, 1 to 0, 2 to 0))
+    val progress: StateFlow<Map<Int, Int>> = _progress
+
+    private fun setProgress(tab: Int, pct: Int) =
+        _progress.update { it + (tab to maxOf(it[tab] ?: 0, pct.coerceIn(0, 100))) }
+
+    private fun tabOfAction(a: String) = when (a) {
+        "get_live_streams" -> 0; "get_vod_streams" -> 1; "get_series" -> 2; else -> null
+    }
+
     private val xtream by lazy {
-        XtreamApi(cfg.server, cfg.user, cfg.pass, http, hls = cfg.useHls, cacheDir = ctx.cacheDir)
+        // TV de 2 GB: lê uma lista grande por vez em vez de montar as três ao mesmo tempo
+        XtreamApi(cfg.server, cfg.user, cfg.pass, http, hls = cfg.useHls, cacheDir = ctx.cacheDir,
+            serialParse = Perf.lowRam(ctx)).also { api ->
+            api.onProgress = { action, pct -> tabOfAction(action)?.let { setProgress(it, pct) } }
+        }
     }
     @Volatile private var m3u: List<M3uEntry>? = null
     private val m3uLock = Mutex()
@@ -116,6 +134,7 @@ class ContentRepository(private val ctx: Context, private val cfg: SourceConfig)
                     try {
                         // usa o cache em disco (mesmo vencido) para abrir na hora; atualiza depois
                         val r = build(tab, staleOk = true)
+                        setProgress(tab, 100)
                         if (r.isNotEmpty()) rowsCache[tab] = r
                         refreshInBackground(tab)
                         r
@@ -170,7 +189,12 @@ class ContentRepository(private val ctx: Context, private val cfg: SourceConfig)
     // ---------- M3U ----------
     private suspend fun loadM3u(): List<M3uEntry> {
         m3u?.let { return it }
-        return m3uLock.withLock { m3u ?: readM3u().also { m3u = it } }   // uma leitura só, mesmo com pré-carga
+        return m3uLock.withLock {
+            m3u ?: run {
+                for (t in 0..2) setProgress(t, 10)
+                readM3u().also { m3u = it; for (t in 0..2) setProgress(t, 80) }   // uma leitura só, mesmo com pré-carga
+            }
+        }
     }
 
     private suspend fun readM3u(): List<M3uEntry> {

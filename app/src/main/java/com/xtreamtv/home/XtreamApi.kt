@@ -5,6 +5,8 @@ import android.util.JsonToken
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
@@ -27,8 +29,16 @@ class XtreamApi(
     private val http: OkHttpClient = OkHttpClient(),
     private val hls: Boolean = true,
     /** Se informado, as listas grandes (canais/filmes/séries) ficam em cache em disco por [CACHE_TTL_MS]. */
-    private val cacheDir: java.io.File? = null
+    private val cacheDir: java.io.File? = null,
+    /** TV com pouca memória: lê uma lista grande por vez (menos memória no pico, sem travar o aparelho). */
+    serialParse: Boolean = false
 ) {
+    /** Progresso (0..100) de cada lista grande: baixar vai até 60, ler e montar vai até 95. */
+    var onProgress: ((action: String, percent: Int) -> Unit)? = null
+    private val parseGate: Mutex? = if (serialParse) Mutex() else null
+    private val parseStart = java.util.concurrent.ConcurrentHashMap<String, Int>()
+    private fun actionOf(u: String) = Regex("[?&]action=([a-z_]+)").find(u)?.groupValues?.get(1).orEmpty()
+
     /** Servidor em uso. Pode virar a versão http/https que funcionou (veja [authenticate]). */
     private var base: String = server.trimEnd('/')
     val resolvedServer: String get() = base
@@ -126,7 +136,29 @@ class XtreamApi(
                     if (b != 32 && b != 10 && b != 13 && b != 9) { first = b; break }
                 }
                 when (first) {
-                    '['.code -> { part.sink().buffer().use { it.writeAll(src) }; 1 }
+                    '['.code -> {
+                        val action = actionOf(u)
+                        // sem Content-Length (resposta em partes), estima pelo tamanho da lista anterior
+                        val total = (r.body?.contentLength() ?: -1L).takeIf { it > 0 }
+                            ?: dest.takeIf { it.isFile }?.length() ?: 0L
+                        part.sink().buffer().use { out ->
+                            var done = 0L
+                            var lastPct = -1
+                            while (true) {
+                                val n = src.read(out.buffer, 64 * 1024L)
+                                if (n < 0) break
+                                out.emitCompleteSegments()
+                                done += n
+                                if (total > 0) {
+                                    val pct = (done * 60 / total).toInt().coerceAtMost(59)
+                                    if (pct != lastPct) { lastPct = pct; onProgress?.invoke(action, pct) }
+                                }
+                            }
+                        }
+                        onProgress?.invoke(action, 60)
+                        parseStart[action] = 60
+                        1
+                    }
                     '<'.code -> 2                  // página HTML: tenta outro User-Agent
                     else -> 0                      // {} ou texto: lista vazia
                 }
@@ -168,19 +200,42 @@ class XtreamApi(
         endArray()
     }
 
-    private fun <T> parseFile(f: java.io.File, parse: (JsonReader) -> T): T =
-        JsonReader(f.inputStream().buffered(64 * 1024).reader(Charsets.UTF_8)).use(parse)
+    private fun <T> parseFile(f: java.io.File, u: String, parse: (JsonReader) -> T): T {
+        val action = actionOf(u)
+        val from = parseStart.remove(action) ?: 0      // se acabou de baixar, a leitura começa em 60%
+        val len = f.length().coerceAtLeast(1L)
+        var got = 0L
+        var lastPct = -1
+        val counting = object : java.io.FilterInputStream(f.inputStream().buffered(64 * 1024)) {
+            override fun read(b: ByteArray, off: Int, n: Int): Int {
+                val c = super.read(b, off, n)
+                if (c > 0) {
+                    got += c
+                    val pct = from + ((95 - from) * got / len).toInt()
+                    if (pct != lastPct) { lastPct = pct; onProgress?.invoke(action, pct.coerceAtMost(95)) }
+                }
+                return c
+            }
+        }
+        return JsonReader(counting.reader(Charsets.UTF_8)).use(parse)
+    }
 
-    private suspend fun <T> withList(u: String, staleOk: Boolean, empty: T, parse: (JsonReader) -> T): T {
-        val f = listFile(u, staleOk) ?: return empty
+    /** Lê a lista; em TV com pouca memória uma de cada vez. Cache corrompido: baixa de novo. */
+    private suspend fun <T> parseList(u: String, f: java.io.File?, empty: T, parse: (JsonReader) -> T): T {
+        if (f == null) return empty
+        suspend fun once(file: java.io.File): T =
+            parseGate?.withLock { parseFile(file, u, parse) } ?: parseFile(file, u, parse)
         return try {
-            parseFile(f, parse)
+            once(f)
         } catch (e: Exception) {
-            f.delete()                              // cache corrompido: baixa de novo
+            f.delete()
             val again = listFile(u, false) ?: return empty
-            parseFile(again, parse)
+            once(again)
         }
     }
+
+    private suspend fun <T> withList(u: String, staleOk: Boolean, empty: T, parse: (JsonReader) -> T): T =
+        parseList(u, listFile(u, staleOk), empty, parse)
 
     /** Linhas cruas (só os campos pedidos) de uma lista. */
     private suspend fun rawList(u: String, staleOk: Boolean, keys: Array<String>): List<Array<String>> =
@@ -243,18 +298,24 @@ class XtreamApi(
     // ---------- Ao Vivo ----------
     suspend fun liveRows(staleOk: Boolean = false): List<HomeRow> = coroutineScope {
         // categorias e canais em paralelo
+        // categorias e lista baixam juntas; depois cada canal vira item direto da leitura (sem lista intermediária)
         val catsD = async { categoryNames(url("get_live_categories"), staleOk) }
-        val rawD = async { rawList(url("get_live_streams"), staleOk, arrayOf("stream_id", "name", "category_id")) }
+        val u = url("get_live_streams")
+        val fileD = async { listFile(u, staleOk) }
         val cats = catsD.await()
         val ext = if (hls) "m3u8" else "ts"
-        val items = rawD.await().map { v ->
-            HomeItem(
-                id = v[0],
-                title = v[1],
-                subtitle = cats[v[2]].orEmpty(),
-                imageUrl = null,                      // canais ao vivo: sem imagem (só filmes e séries)
-                payload = StreamRef("$base/live/$user/$pass/${v[0]}.$ext", epgId = v[0])
-            ) to v[2]
+        val items = parseList(u, fileD.await(), emptyList<Pair<HomeItem, String>>()) { r ->
+            val out = ArrayList<Pair<HomeItem, String>>()
+            r.forEachObject(arrayOf("stream_id", "name", "category_id")) { v ->
+                out += HomeItem(
+                    id = v[0],
+                    title = v[1],
+                    subtitle = cats[v[2]].orEmpty(),
+                    imageUrl = null,                  // canais ao vivo: sem imagem (só filmes e séries)
+                    payload = StreamRef("$base/live/$user/$pass/${v[0]}.$ext", epgId = v[0])
+                ) to v[2]
+            }
+            out
         }
         group(items, cats, RowStyle.POSTER)
     }
@@ -262,25 +323,26 @@ class XtreamApi(
     // ---------- Filmes ----------
     suspend fun movieRows(staleOk: Boolean = false): List<HomeRow> = coroutineScope {
         val catsD = async { categoryNames(url("get_vod_categories"), staleOk) }
-        val rawD = async {
-            rawList(url("get_vod_streams"), staleOk,
-                arrayOf("stream_id", "name", "category_id", "stream_icon", "rating", "container_extension", "added"))
-        }
+        val u = url("get_vod_streams")
+        val fileD = async { listFile(u, staleOk) }
         val cats = catsD.await()
-        val raw = rawD.await()
-        val items = raw.map { v ->
-            val ext = v[5].ifBlank { "mp4" }
-            HomeItem(
-                id = v[0],
-                title = v[1],
-                subtitle = cats[v[2]].orEmpty(),
-                imageUrl = v[3].ifBlank { null },
-                description = v[4].takeIf { it.isNotBlank() && it != "0" }?.let { "Nota $it" }.orEmpty(),
-                added = v[6].toLongOrNull() ?: 0L,
-                payload = StreamRef("$base/movie/$user/$pass/${v[0]}.$ext")
-            ) to v[2]
+        val items = parseList(u, fileD.await(), emptyList<Pair<HomeItem, String>>()) { r ->
+            val out = ArrayList<Pair<HomeItem, String>>()
+            r.forEachObject(arrayOf("stream_id", "name", "category_id", "stream_icon", "rating", "container_extension", "added")) { v ->
+                val ext = v[5].ifBlank { "mp4" }
+                out += HomeItem(
+                    id = v[0],
+                    title = v[1],
+                    subtitle = cats[v[2]].orEmpty(),
+                    imageUrl = v[3].ifBlank { null },
+                    description = v[4].takeIf { it.isNotBlank() && it != "0" }?.let { "Nota $it" }.orEmpty(),
+                    added = v[6].toLongOrNull() ?: 0L,
+                    payload = StreamRef("$base/movie/$user/$pass/${v[0]}.$ext")
+                ) to v[2]
+            }
+            out
         }
-        val recent = raw.indices.sortedByDescending { raw[it][6].toLongOrNull() ?: 0L }.take(30).map { items[it].first }
+        val recent = items.sortedByDescending { it.first.added }.take(30).map { it.first }
         listOf(HomeRow("Adicionados", "recentemente", RowStyle.POSTER, recent)) +
             group(items, cats, RowStyle.POSTER)
     }
@@ -288,25 +350,26 @@ class XtreamApi(
     // ---------- Séries ----------
     suspend fun seriesRows(staleOk: Boolean = false): List<HomeRow> = coroutineScope {
         val catsD = async { categoryNames(url("get_series_categories"), staleOk) }
-        val rawD = async {
-            rawList(url("get_series"), staleOk,
-                arrayOf("series_id", "name", "category_id", "genre", "cover", "plot", "last_modified"))
-        }
+        val u = url("get_series")
+        val fileD = async { listFile(u, staleOk) }
         val cats = catsD.await()
-        val raw = rawD.await()
-        val items = raw.map { v ->
-            HomeItem(
-                id = v[0],
-                title = v[1],
-                subtitle = v[3].ifBlank { cats[v[2]].orEmpty() },
-                imageUrl = v[4].ifBlank { null },
-                description = v[5],
-                isSeries = true,
-                added = v[6].toLongOrNull() ?: 0L,
-                payload = SeriesRef(v[0])
-            ) to v[2]
+        val items = parseList(u, fileD.await(), emptyList<Pair<HomeItem, String>>()) { r ->
+            val out = ArrayList<Pair<HomeItem, String>>()
+            r.forEachObject(arrayOf("series_id", "name", "category_id", "genre", "cover", "plot", "last_modified")) { v ->
+                out += HomeItem(
+                    id = v[0],
+                    title = v[1],
+                    subtitle = v[3].ifBlank { cats[v[2]].orEmpty() },
+                    imageUrl = v[4].ifBlank { null },
+                    description = v[5].take(PLOT_MAX),     // sinopses longas de milhares de séries pesam na memória
+                    isSeries = true,
+                    added = v[6].toLongOrNull() ?: 0L,
+                    payload = SeriesRef(v[0])
+                ) to v[2]
+            }
+            out
         }
-        val recent = raw.indices.sortedByDescending { raw[it][6].toLongOrNull() ?: 0L }.take(30).map { items[it].first }
+        val recent = items.sortedByDescending { it.first.added }.take(30).map { it.first }
         listOf(HomeRow("Séries", "adicionadas", RowStyle.POSTER, recent)) +
             group(items, cats, RowStyle.POSTER)
     }
@@ -414,6 +477,7 @@ class XtreamApi(
 }
 
 private const val CACHE_TTL_MS = 30 * 60 * 1000L
+private const val PLOT_MAX = 240          // letras da sinopse guardadas por série na lista
 
 /** Utilitários de endereço e User-Agents de reserva. */
 private val UA_FALLBACKS = listOf(

@@ -33,7 +33,6 @@ class PosterAdapter(
         val image: ImageView = v.findViewById(R.id.image)
         val imageTitle: TextView = v.findViewById(R.id.imageTitle)
         val caption: TextView = v.findViewById(R.id.caption)
-        val badge: TextView? = v.findViewById(R.id.badge)
         val progress: ProgressBar? = v.findViewById(R.id.progress)
         // só o pôster tem painel de sinopse (o card "continuar assistindo" não)
         val posterBox: View? = v.findViewById(R.id.posterBox)
@@ -102,7 +101,6 @@ class PosterAdapter(
             }
         }
 
-        h.badge?.visibility = if (item.isSeries) View.VISIBLE else View.GONE
         h.progress?.let {
             it.visibility = if (item.progress >= 0) View.VISIBLE else View.GONE
             it.progress = item.progress.coerceIn(0, 100)

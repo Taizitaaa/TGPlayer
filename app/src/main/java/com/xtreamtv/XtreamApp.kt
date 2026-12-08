@@ -26,17 +26,18 @@ class XtreamApp : Application(), ImageLoaderFactory {
 
     companion object { const val CRASH_FILE = "last_crash.txt" }
 
-    override fun newImageLoader(): ImageLoader =
-        ImageLoader.Builder(this)
+    override fun newImageLoader(): ImageLoader {
+        val low = com.xtreamtv.home.Perf.lowRam(this)
+        return ImageLoader.Builder(this)
             .okHttpClient { OkHttpClient.Builder()
                 // o padrão (5 por host) deixa os pôsteres na fila: quase todos vêm do mesmo servidor de imagens
-                .dispatcher(okhttp3.Dispatcher().apply { maxRequests = 64; maxRequestsPerHost = 16 })
+                .dispatcher(okhttp3.Dispatcher().apply { maxRequests = if (low) 24 else 64; maxRequestsPerHost = if (low) 8 else 16 })
                 .addInterceptor { chain ->
                 val r = chain.request()
                 chain.proceed(if (r.header("User-Agent") != null) r else
                     r.newBuilder().header("User-Agent", "Mozilla/5.0").build())
             }.build() }
-            .memoryCache { MemoryCache.Builder(this).maxSizePercent(0.15).build() }
+            .memoryCache { MemoryCache.Builder(this).maxSizePercent(if (low) 0.08 else 0.15).build() }
             .diskCache {
                 DiskCache.Builder().directory(cacheDir.resolve("img")).maxSizeBytes(150L * 1024 * 1024).build()
             }
@@ -44,4 +45,5 @@ class XtreamApp : Application(), ImageLoaderFactory {
             .respectCacheHeaders(false)               // servidores IPTV costumam mandar no-cache
             .crossfade(false)
             .build()
+    }
 }

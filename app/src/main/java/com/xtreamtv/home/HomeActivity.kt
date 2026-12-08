@@ -248,6 +248,7 @@ class HomeActivity : AppCompatActivity() {
     }
 
     private fun startTrailer() {
+        if (Perf.lowRam(this)) return          // TV de 2 GB: o WebView do trailer pesa demais; fica só a imagem
         if (!heroFocused || currentTab != HOME) return
         val item = heroItems.getOrNull(heroIndex) ?: return
         val info = heroInfos[heroKey(item)]
@@ -553,6 +554,7 @@ class HomeActivity : AppCompatActivity() {
         if (cfg != loadedCfg) {            // primeira vez, lista ou perfil trocados
             loadedCfg = cfg
             repo = ContentRepository(applicationContext, cfg)
+            watchProgress(repo!!)
             SearchActivity.repo = repo         // a busca reaproveita o catálogo já em memória
             live.reset()
             currentTab = -1
@@ -601,7 +603,28 @@ class HomeActivity : AppCompatActivity() {
         loadRows(i)
     }
 
+    private var progressJob: kotlinx.coroutines.Job? = null
+
+    /** Acompanha o carregamento das listas e mostra, por exemplo, "Filmes 50%   Séries 100%". */
+    private fun watchProgress(r: ContentRepository) {
+        progressJob?.cancel()
+        progressJob = lifecycleScope.launch { r.progress.collect { renderProgress(it) } }
+    }
+
+    private fun renderProgress(p: Map<Int, Int> = repo?.progress?.value ?: emptyMap()) {
+        val parts = when (currentTab) {
+            HOME -> listOf("Filmes" to 1, "Séries" to 2)
+            0 -> listOf("Canais" to 0)
+            1 -> listOf("Filmes" to 1)
+            2 -> listOf("Séries" to 2)
+            else -> emptyList()
+        }
+        findViewById<TextView>(R.id.loadingText).text =
+            parts.joinToString("   ") { (name, tab) -> "$name ${p[tab] ?: 0}%" }
+    }
+
     private fun loadRows(tab: Int) {
+        renderProgress()
         if (tab == HOME) { loadHome(); return }
         val r = repo ?: return
         // só mostra o "carregando" se ainda não há nada em cache para esta aba
