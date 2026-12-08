@@ -35,6 +35,7 @@ class HeroTrailer(private val host: FrameLayout, private val insertAt: Int) {
     private fun ensureWeb(): WebView = web ?: WebView(host.context).also { w ->
         w.layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         w.alpha = 0f
+        w.scaleX = 1.25f; w.scaleY = 1.25f         // preenche a área larga sem faixas pretas nas laterais
         w.isFocusable = false                      // nunca rouba o foco do controle remoto
         w.isFocusableInTouchMode = false
         w.descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS

@@ -1,10 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Destaque: a imagem some suavemente à esquerda, onde fica o texto -->
+<!-- Destaque: a borda esquerda da imagem se dissolve no fundo (mesma cor de pb_bg) -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android">
     <gradient
         android:angle="0"
-        android:startColor="#FF181818"
-        android:centerColor="#E6181818"
-        android:centerX="0.42"
-        android:endColor="#00181818" />
+        android:startColor="#FF141414"
+        android:centerColor="#A6141414"
+        android:endColor="#00141414" />
 </shape>

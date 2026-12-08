@@ -9,8 +9,6 @@ import android.view.KeyEvent
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.ImageView
-import android.graphics.Outline
-import android.view.ViewOutlineProvider
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
@@ -61,7 +59,6 @@ class HomeActivity : AppCompatActivity() {
     private var infoJob: kotlinx.coroutines.Job? = null
     private val prefs by lazy { PlayerPrefs(this) }
     private val detailCast by lazy { CastStrip(findViewById(R.id.detailCast)) }
-    private val heroCast by lazy { CastStrip(findViewById(R.id.heroCast), 5) }
 
     private val applyFocus = Runnable {
         val item = pendingFocus ?: return@Runnable
@@ -207,21 +204,11 @@ class HomeActivity : AppCompatActivity() {
         }
     }
 
-    private val heroMain by lazy { findViewById<FrameLayout>(R.id.heroMain) }
-    private val trailer by lazy { HeroTrailer(heroMain, 1) }   // 0 = imagem, 1 = trailer, depois o degradê
+    private val trailer by lazy { HeroTrailer(findViewById(R.id.heroMedia), 1) }   // 0 = imagem, 1 = trailer, depois os degradês
     private val trailerStart = Runnable { startTrailer() }
     private var heroFocused = false
 
-    private fun roundCorners(v: View, dp: Float) {
-        val r = dp * resources.displayMetrics.density
-        v.outlineProvider = object : ViewOutlineProvider() {
-            override fun getOutline(v: View, o: Outline) { o.setRoundRect(0, 0, v.width, v.height, r) }
-        }
-        v.clipToOutline = true
-    }
-
     private fun setupHero() {
-        roundCorners(heroMain, 12f)                         // cantos levemente arredondados
         findViewById<View>(R.id.heroPlay).setOnClickListener {
             val item = heroItems.getOrNull(heroIndex) ?: return@setOnClickListener
             val ref = item.payload as? StreamRef
@@ -243,16 +230,10 @@ class HomeActivity : AppCompatActivity() {
             trailerPlaying = true
             uiHandler.removeCallbacks(trailerTimeout)
             heroHint(null)
-            fadeOutHeroText()
         }
         trailer.onFailed = { heroHint("Trailer indisponível (o dono do vídeo não permite exibir aqui).") }
     }
 
-    /** Com o trailer tocando, o degradê e o texto ficam mais leves para o vídeo aparecer. */
-    private fun fadeOutHeroText() {
-        findViewById<View>(R.id.heroFade).animate().alpha(0.7f).setDuration(400).start()
-        findViewById<View>(R.id.heroCast).animate().alpha(0f).setDuration(300).start()   // o vídeo aparece inteiro
-    }
 
     private fun onHeroFocus(inHero: Boolean) {
         if (inHero == heroFocused) return
@@ -312,8 +293,6 @@ class HomeActivity : AppCompatActivity() {
         heroHint(null)
         uiHandler.removeCallbacks(trailerStart)
         if (trailer.isActive) trailer.stop()
-        findViewById<View>(R.id.heroFade).animate().alpha(1f).setDuration(250).start()
-        findViewById<View>(R.id.heroCast).animate().alpha(1f).setDuration(250).start()
     }
 
     private fun startHeroTicker() {
@@ -411,23 +390,21 @@ class HomeActivity : AppCompatActivity() {
                     fitHeroImage(iv, result.image.width, result.image.height)
             })
         }
-        heroCast.bind(CastStrip.membersOf(info), prefs.showCast)
     }
 
     /**
-     * Mostra a imagem do destaque inteira, sem cortar rosto nem título: ajusta pela altura e encosta
-     * à direita (o degradê esconde a emenda do lado do texto). Só corta se a imagem for mais larga que a caixa.
+     * Preenche toda a área da imagem (sem faixas nas bordas). Quando precisa cortar na altura, corta
+     * mais embaixo do que em cima, para não perder os rostos.
      */
     private fun fitHeroImage(iv: ImageView, imgW: Int, imgH: Int) {
         iv.post {
             val vw = iv.width.toFloat(); val vh = iv.height.toFloat()
             val dw = imgW.toFloat(); val dh = imgH.toFloat()
             if (vw <= 0f || vh <= 0f || dw <= 0f || dh <= 0f) return@post
-            val scale = vh / dh                                   // altura inteira
-            val w = dw * scale
+            val scale = maxOf(vw / dw, vh / dh)
             val m = android.graphics.Matrix()
             m.setScale(scale, scale)
-            m.postTranslate(if (w >= vw) (vw - w) / 2f else vw - w, 0f)   // encostada à direita (centralizada se transbordar)
+            m.postTranslate((vw - dw * scale) / 2f, (vh - dh * scale) * 0.2f)
             iv.imageMatrix = m
         }
     }
