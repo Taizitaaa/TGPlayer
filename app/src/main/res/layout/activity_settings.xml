@@ -38,10 +38,10 @@
             android:layout_marginTop="18dp" android:text="TMDB"
             android:textColor="@color/pb_ink" android:textSize="15sp" android:textStyle="bold" />
         <EditText android:id="@+id/edTmdb" style="@style/PbInput"
-            android:hint="Chave do TMDB (opcional)" android:inputType="textNoSuggestions" />
+            android:hint="Sua chave do TMDB (opcional)" android:inputType="textNoSuggestions" />
         <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
-            android:text="Mostra trailer, sinopse, temporadas e classificação quando a lista não traz. Crie a chave grátis em themoviedb.org (Configurações › API). Deixe vazio para desligar."
+            android:text="Mostra trailer, sinopse, temporadas e classificação quando a lista não traz. Deixe vazio para usar o TMDB do app, quando houver. Para usar a sua chave, crie uma grátis em themoviedb.org (Configurações › API)."
             android:textColor="@color/pb_muted" android:textSize="11sp" />
         <TextView android:id="@+id/btnSaveTmdb" style="@style/PbButton"
             android:layout_marginTop="12dp" android:text="Salvar chave" />
@@ -63,6 +63,17 @@
             android:textColor="@color/pb_ink" android:textSize="15sp" android:textStyle="bold" />
         <TextView android:id="@+id/btnChangeList" style="@style/PbButton"
             android:layout_marginTop="8dp" android:text="Adicionar / trocar lista" />
+
+        <!-- Ocultos -->
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginTop="24dp" android:text="Canais e categorias"
+            android:textColor="@color/pb_ink" android:textSize="15sp" android:textStyle="bold" />
+        <TextView android:id="@+id/btnHidden" style="@style/PbButton"
+            android:layout_marginTop="8dp" android:text="Ver ocultos" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="Para ocultar, segure o OK sobre um canal ou uma categoria na aba Canais."
+            android:textColor="@color/pb_muted" android:textSize="11sp" />
 
         <!-- Atualização -->
         <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"

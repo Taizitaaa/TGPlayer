@@ -103,7 +103,8 @@ class SearchActivity : AppCompatActivity() {
                     async {
                         val rows = try { r.rows(tab) } catch (e: kotlinx.coroutines.CancellationException) { throw e }
                         catch (e: Throwable) { emptyList() }
-                        rows.flatMap { it.items }.distinctBy { it.id }
+                        val visible = if (tab == 0) HiddenStore(this@SearchActivity).filter(rows) else rows
+                        visible.flatMap { it.items }.distinctBy { it.id }
                             .map { Entry(tab, it, norm(it.title)) }
                     }
                 }.awaitAll().flatten()

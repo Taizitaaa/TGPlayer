@@ -103,6 +103,11 @@ class HomeActivity : AppCompatActivity() {
         store = SourceStore(this)
         history = WatchHistory(this)
         live = LivePanel(this, findViewById(R.id.livePanel))
+        live.onHidden = { categoryHidden ->
+            if (categoryHidden) catIndex = 0
+            refocusLive = true
+            loadRows(0)
+        }
         rowsList = findViewById(R.id.rowsList)
         rowsList.layoutManager = LinearLayoutManager(this)
         rowsList.setHasFixedSize(true)
@@ -419,7 +424,7 @@ class HomeActivity : AppCompatActivity() {
             // catálogo ainda não está em memória: mostra a cópia da última vez na hora e segue carregando
             val snap = HomeSnapshot.load(this, cfg, profile)
             if (snap != null) {
-                applyHome(listOfNotNull(resumeRow()), snap.hero)
+                applyHome(listOfNotNull(resumeRow()) + snap.rows, snap.hero)
                 snapshotShown = true
                 findViewById<View>(R.id.loading).visibility = View.GONE
             }   // sem tela de "carregando": o catálogo chega em segundo plano
@@ -427,8 +432,8 @@ class HomeActivity : AppCompatActivity() {
         lifecycleScope.launch {
             val (movies, series) = try {
                 coroutineScope {
-                    val m = async { runCatching { r.rows(1) }.getOrDefault(emptyList()) }
-                    val s = async { runCatching { r.rows(2) }.getOrDefault(emptyList()) }
+                    val m = async { runCatching { r.rows(1) }.getOrDefault(emptyList()).adultLast() }
+                    val s = async { runCatching { r.rows(2) }.getOrDefault(emptyList()).adultLast() }
                     m.await() to s.await()
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {
@@ -439,7 +444,6 @@ class HomeActivity : AppCompatActivity() {
             }
             if (currentTab != HOME) return@launch
             findViewById<View>(R.id.loading).visibility = View.GONE
-            val rows = homeRows()
             if (movies.isEmpty() && series.isEmpty()) {
                 if (!snapshotShown) {
                     Toast.makeText(this@HomeActivity, "Esta lista não tem filmes nem séries.", Toast.LENGTH_SHORT).show()
@@ -448,19 +452,26 @@ class HomeActivity : AppCompatActivity() {
                 return@launch
             }
             // destaque: alterna filmes e séries mais recentes
-            val m = movies.firstOrNull()?.items.orEmpty().take(HERO_COUNT)
-            val s = series.firstOrNull()?.items.orEmpty().take(HERO_COUNT)
+            val m = movies.firstOrNull { !isAdult(it.title) }?.items.orEmpty().filterNot { isAdult(it.subtitle) }.take(HERO_COUNT)
+            val s = series.firstOrNull { !isAdult(it.title) }?.items.orEmpty().filterNot { isAdult(it.subtitle) }.take(HERO_COUNT)
             val mix = ArrayList<HomeItem>()
             for (k in 0 until maxOf(m.size, s.size)) { m.getOrNull(k)?.let { x -> mix.add(x) }; s.getOrNull(k)?.let { x -> mix.add(x) } }
             val hero = mix.filter { !it.imageUrl.isNullOrBlank() }.ifEmpty { mix }.take(HERO_COUNT * 2)
 
+            val suggestions = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                HomeSuggestions.build(movies, series)
+            }
+            if (currentTab != HOME) return@launch
+            val rows = listOfNotNull(resumeRow()) + suggestions
+
             // guarda a cópia para a próxima abertura (fora da thread principal)
-            lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) { HomeSnapshot.save(this@HomeActivity, cfg, profile, emptyList(), hero) }
+            lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) { HomeSnapshot.save(this@HomeActivity, cfg, profile, suggestions, hero) }
 
             // se a pessoa já está navegando pela cópia, não troca a tela debaixo do foco dela
             val f = currentFocus
             val busy = snapshotShown && f != null && (isInside(f, rowsList) || isInside(f, heroBox))
             if (!busy) applyHome(rows, hero)
+            else if (f != null && !isInside(f, rowsList)) showHomeRows(rows)
             r.prefetch(0)
         }
     }
@@ -471,20 +482,34 @@ class HomeActivity : AppCompatActivity() {
     }
 
     private fun applyHome(rows: List<HomeRow>, hero: List<HomeItem>) {
-        this.rows = rows
-        catAdapter = null
-        catList.adapter = null
-        rowsAdapter = RowsAdapter(rows, ::onItemFocused, ::onItemClicked)
-        rowsList.adapter = rowsAdapter
-        rowsList.visibility = View.VISIBLE
-        gridList.visibility = View.GONE
-        fadeIn(rowsList)
+        showHomeRows(rows)
         setHero(hero)
         fadeIn(heroBox)
     }
 
-    /** Início: só o "Continuar assistindo" (com a barra de progresso); o resto fica no destaque. */
-    private fun homeRows(): List<HomeRow> = listOfNotNull(resumeRow())
+    private var homeAdapter: RowsAdapter? = null
+    private var homeShown: List<HomeRow> = emptyList()
+
+    /** Fileiras do Início. Voltar de um filme não pode jogar a pessoa de volta para o começo. */
+    private fun showHomeRows(rows: List<HomeRow>) {
+        this.rows = rows
+        catAdapter = null
+        catList.adapter = null
+        gridList.visibility = View.GONE
+        val onScreen = homeAdapter != null && rowsList.adapter === homeAdapter
+        if (onScreen && rows == homeShown && rowsList.visibility == View.VISIBLE) return      // nada mudou
+        val scroll = if (onScreen) rowsList.layoutManager?.onSaveInstanceState() else null
+        val hadFocus = currentFocus?.let { isInside(it, rowsList) } == true
+        homeShown = rows
+        homeAdapter = RowsAdapter(rows, ::onItemFocused, ::onItemClicked).also {
+            rowsAdapter = it
+            rowsList.adapter = it
+        }
+        scroll?.let { rowsList.layoutManager?.onRestoreInstanceState(it) }
+        rowsList.visibility = View.VISIBLE
+        fadeIn(rowsList)
+        if (hadFocus) rowsList.post { if (currentFocus == null) recoverFocus() }
+    }
 
     private companion object {
         const val HOME = 3
@@ -666,6 +691,9 @@ class HomeActivity : AppCompatActivity() {
         loadRows(i)
     }
 
+    private var refocusLive = false
+    private var hiddenStamp: Set<String> = emptySet()   // ocultos usados na lista de canais que está na tela
+
     private var progressJob: kotlinx.coroutines.Job? = null
 
     /** Acompanha o carregamento das listas e mostra, por exemplo, "Filmes 50%   Séries 100%". */
@@ -697,7 +725,10 @@ class HomeActivity : AppCompatActivity() {
         lifecycleScope.launch {
             var shown: List<HomeRow> = emptyList()
             val rows = try {
-                val catalog = r.rows(tab)                       // roda fora da thread principal
+                val hidden = if (tab == 0) HiddenStore(this@HomeActivity) else null
+                val all = r.rows(tab)                           // roda fora da thread principal
+                val catalog = (hidden?.filter(all) ?: all).adultLast()
+                if (hidden != null) hiddenStamp = hidden.stamp()
                 val hist = if (tab == 0) emptyList() else listOfNotNull(history.row(tab))
                 shown = hist + overviewOf(tab, catalog)         // a "visão geral" também é calculada fora da thread principal
                 hist + catalog
@@ -717,6 +748,7 @@ class HomeActivity : AppCompatActivity() {
                 Toast.makeText(this@HomeActivity, "Esta lista não tem $what.", Toast.LENGTH_SHORT).show()
             }
             showRows(rows, shown)
+            if (tab == 0 && refocusLive) { refocusLive = false; live.focusList() }
             r.prefetch(1, 2, 0)                           // aquece as outras abas em segundo plano
         }
     }
@@ -855,7 +887,9 @@ class HomeActivity : AppCompatActivity() {
         // volta do player: atualiza a fileira "Continuar assistindo"
         // o catálogo fica em cache no repositório; só o histórico é lido de novo
         // (na aba Canais não precisa: o painel ao vivo retoma sozinho no onStart)
+        // (a não ser que algo tenha voltado a aparecer em Configurações)
         if (currentTab > 0) loadRows(currentTab)
+        else if (currentTab == 0 && HiddenStore(this).stamp() != hiddenStamp) loadRows(0)
     }
 
     override fun onStart() {

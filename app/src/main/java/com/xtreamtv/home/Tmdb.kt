@@ -1,5 +1,6 @@
 package com.xtreamtv.home
 
+import com.xtreamtv.BuildConfig
 import android.content.Context
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -22,7 +23,7 @@ object Tmdb {
     /** Chamar uma vez ao abrir o app (XtreamApp). */
     fun init(ctx: Context) { sp = ctx.applicationContext.getSharedPreferences("tmdb", Context.MODE_PRIVATE) }
 
-    /** Chave do TMDB que a pessoa colocou (vazia = TMDB desligado). Aceita a chave v3 ou o token v4. */
+    /** Chave do TMDB que a pessoa colocou (vazia = usa o servidor do app, se houver). Aceita a chave v3 ou o token v4. */
     var key: String
         get() = sp?.getString("key", "").orEmpty().trim()
         set(v) {
@@ -30,7 +31,11 @@ object Tmdb {
             cache.clear(); misses.clear()          // chave nova: refaz as buscas
         }
 
-    val enabled get() = key.isNotEmpty()
+    /** Servidor do app (Cloudflare Worker) que guarda a chave dele; vazio se o build não configurou. */
+    private val proxy = BuildConfig.TMDB_PROXY.trim().trimEnd('/').takeIf { it.startsWith("https://") }.orEmpty()
+    val hasProxy get() = proxy.isNotEmpty()
+
+    val enabled get() = key.isNotEmpty() || hasProxy
 
     private val http = OkHttpClient.Builder()
         .connectTimeout(8, TimeUnit.SECONDS).readTimeout(12, TimeUnit.SECONDS).build()
@@ -74,7 +79,7 @@ object Tmdb {
     }
 
     /** Tira do título o que as listas IPTV costumam colar: "(2020)", "[4K]", "PT-BR", "S01"... */
-    private fun clean(raw: String): Pair<String, String> {
+    internal fun clean(raw: String): Pair<String, String> {
         val year = Regex("[(\\[]((?:19|20)\\d{2})[)\\]]").find(raw)?.groupValues?.get(1).orEmpty()
         var s = raw
             .replace(Regex("[(\\[][^)\\]]*[)\\]]"), " ")
@@ -84,6 +89,38 @@ object Tmdb {
             .replace(Regex("\\s+"), " ").trim(' ', '-', '|', ':')
         if (s.isBlank()) s = raw.trim()
         return s to year
+    }
+
+    /** Título em alta: nomes (em português e original) e ano de lançamento (0 = desconhecido). */
+    data class Hot(val titles: List<String>, val year: Int)
+
+    private val trendingCache = ConcurrentHashMap<String, Pair<Long, List<Hot>>>()
+
+    /** Em alta na semana (3 páginas). Lista vazia sem chave ou sem rede. Guardado por 6 horas. */
+    suspend fun trending(isSeries: Boolean): List<Hot> {
+        if (!enabled) return emptyList()
+        val kind = if (isSeries) "tv" else "movie"
+        val ck = "$kind|$key"
+        trendingCache[ck]?.takeIf { System.currentTimeMillis() - it.first < 6 * 60 * 60_000L }?.let { return it.second }
+        val list = withContext(Dispatchers.IO) {
+            val out = ArrayList<Hot>()
+            try {
+                for (page in 1..3) {
+                    val results = get("/trending/$kind/week", "language" to "pt-BR", "page" to "$page")
+                        ?.optJSONArray("results") ?: break
+                    for (i in 0 until results.length()) {
+                        val o = results.optJSONObject(i) ?: continue
+                        val names = listOf("title", "name", "original_title", "original_name")
+                            .map { o.optString(it) }.filter { it.isNotBlank() }.distinct()
+                        val date = o.optString("release_date").ifBlank { o.optString("first_air_date") }
+                        out += Hot(names, date.take(4).toIntOrNull() ?: 0)
+                    }
+                }
+            } catch (e: Exception) { /* sem rede: usa o que já veio */ }
+            out
+        }
+        if (list.isNotEmpty()) trendingCache[ck] = System.currentTimeMillis() to list
+        return list
     }
 
     /** Testa uma chave: true = vale, false = o TMDB recusou, null = não deu para verificar (sem rede). */
@@ -96,9 +133,11 @@ object Tmdb {
 
     private fun get(path: String, vararg params: Pair<String, String>): JSONObject? {
         val key = key
-        val url = "$API$path".toHttpUrl().newBuilder().apply {
+        // chave da própria pessoa: fala direto com o TMDB; sem ela, vai pelo servidor do app (que põe a chave)
+        val base = if (key.isEmpty()) "$proxy/3" else API
+        val url = "$base$path".toHttpUrl().newBuilder().apply {
             params.forEach { (k, v) -> addQueryParameter(k, v) }
-            if (!key.startsWith("eyJ")) addQueryParameter("api_key", key)     // chave v3
+            if (key.isNotEmpty() && !key.startsWith("eyJ")) addQueryParameter("api_key", key)     // chave v3
         }.build()
         val req = Request.Builder().url(url).apply {
             if (key.startsWith("eyJ")) header("Authorization", "Bearer $key") // token v4

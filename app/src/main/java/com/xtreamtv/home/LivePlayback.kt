@@ -52,6 +52,9 @@ class LivePlayback(
         if (e != null && e.kind == order[0]) { e.play(url); armWatchdog() } else startEngine()
     }
 
+    /** Resolução, FPS e codec do canal que está tocando; null enquanto não há imagem. */
+    fun stats(): VideoStats? = engine?.stats()
+
     fun release() {
         token++; engineId++
         handler.removeCallbacksAndMessages(null)

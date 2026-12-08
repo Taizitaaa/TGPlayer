@@ -38,6 +38,7 @@ class SettingsActivity : AppCompatActivity() {
         castLabel()
         btnCast.setOnClickListener { prefs.showCast = !prefs.showCast; castLabel() }
 
+        findViewById<TextView>(R.id.btnHidden).setOnClickListener { showHidden() }
         findViewById<TextView>(R.id.btnSaveTmdb).setOnClickListener { saveTmdb() }
         findViewById<TextView>(R.id.btnChangeList).setOnClickListener {
             startActivity(Intent(this, SourceActivity::class.java))
@@ -47,10 +48,29 @@ class SettingsActivity : AppCompatActivity() {
         }
     }
 
+    /** Lista o que está oculto; o que for marcado volta a aparecer. */
+    private fun showHidden() {
+        val store = HiddenStore(this)
+        val entries = store.entries()
+        if (entries.isEmpty()) { status("Nada oculto.", false); return }
+        val marked = BooleanArray(entries.size)
+        androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle("Marque o que deve voltar")
+            .setMultiChoiceItems(entries.map { it.label }.toTypedArray(), marked) { _, i, on -> marked[i] = on }
+            .setPositiveButton("Mostrar marcados") { _, _ -> store.restore(entries.filterIndexed { i, _ -> marked[i] }.map { it.id }) }
+            .setNeutralButton("Mostrar tudo") { _, _ -> store.restore(entries.map { it.id }) }
+            .setNegativeButton("Cancelar", null)
+            .show()
+    }
+
     private fun saveTmdb() {
         val key = edTmdb.text.toString().trim()
         if (key == Tmdb.key) { status("Nada mudou.", false); return }
-        if (key.isEmpty()) { Tmdb.key = ""; status("TMDB desligado.", false); return }
+        if (key.isEmpty()) {
+            Tmdb.key = ""
+            status(if (Tmdb.hasProxy) "Usando o TMDB do app." else "TMDB desligado.", false)
+            return
+        }
         status("Verificando a chave…", false)
         lifecycleScope.launch {
             // check() devolve false só quando o TMDB recusa a chave; null = sem rede, aceita mesmo assim

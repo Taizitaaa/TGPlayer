@@ -64,6 +64,17 @@ class MpvEngine(
 
     override fun reload() = tryLoad()
 
+    override fun stats(): VideoStats? {
+        if (!coreUp || !ready) return null
+        val w = prop("video-params/w")?.toIntOrNull() ?: return null
+        val h = prop("video-params/h")?.toIntOrNull() ?: return null
+        val fps = (prop("container-fps") ?: prop("estimated-vf-fps"))?.toFloatOrNull() ?: 0f
+        val codec = when (val c = prop("video-format")) {
+            "h264" -> "H.264"; "hevc" -> "H.265"; "mpeg2video" -> "MPEG-2"; else -> c?.uppercase()
+        }
+        return VideoStats(w, h, fps, codec)
+    }
+
     override fun release() {
         if (released) return
         released = true

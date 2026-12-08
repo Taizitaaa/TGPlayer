@@ -30,12 +30,16 @@ interface EngineCallbacks {
     fun onDecoder(label: String) {}
 }
 
+/** O que está tocando de verdade. [fps] 0 = o stream não informa; aí conta-se pelos [frames] já exibidos. */
+data class VideoStats(val width: Int, val height: Int, val fps: Float, val codec: String?, val frames: Int = -1)
+
 /** Um player de TV ao vivo (ExoPlayer ou mpv). Quem decide qual usar e o fallback é o [LivePlayback]. */
 interface LiveEngine {
     val kind: EngineKind
     fun play(url: String)
     fun reload()
     fun release()
+    fun stats(): VideoStats?
 }
 
 /**
@@ -124,6 +128,18 @@ class ExoEngine(
     override fun reload() {
         player.seekToDefaultPosition()
         player.prepare()
+    }
+
+    override fun stats(): VideoStats? {
+        val size = player.videoSize
+        if (size.height <= 0) return null
+        val f = player.videoFormat
+        val codec = when (f?.sampleMimeType) {
+            "video/avc" -> "H.264"; "video/hevc" -> "H.265"; "video/av01" -> "AV1"
+            "video/mpeg2" -> "MPEG-2"; "video/x-vnd.on2.vp9" -> "VP9"; else -> null
+        }
+        val frames = player.videoDecoderCounters?.let { it.ensureUpdated(); it.renderedOutputBufferCount } ?: -1
+        return VideoStats(size.width, size.height, f?.frameRate?.takeIf { it > 0f } ?: 0f, codec, frames)
     }
 
     override fun release() {

@@ -44,6 +44,7 @@ jobs:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          TMDB_PROXY: ${{ vars.TMDB_PROXY }}
         run: gradle assembleRelease --no-daemon --stacktrace
 
       - name: Nomear o APK

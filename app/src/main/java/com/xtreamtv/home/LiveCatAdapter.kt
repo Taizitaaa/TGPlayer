@@ -20,7 +20,8 @@ class LiveCatAdapter(
     private val cats: List<Entry>,
     private var selected: Int,
     private val onFocus: (Int) -> Unit,
-    private val onClick: (Int) -> Unit
+    private val onClick: (Int) -> Unit,
+    private val onLongClick: (Int) -> Unit = {}
 ) : RecyclerView.Adapter<LiveCatAdapter.VH>() {
 
     /** [index] 0 = todos os canais; n = categoria n. [logos] = até 3 logos de canais dela. */
@@ -39,6 +40,10 @@ class LiveCatAdapter(
         h.itemView.setOnClickListener {
             val p = h.bindingAdapterPosition
             if (p != RecyclerView.NO_POSITION) onClick(cats[p].index)
+        }
+        h.itemView.setOnLongClickListener {                       // segurar o OK: ocultar a categoria
+            val p = h.bindingAdapterPosition
+            if (p != RecyclerView.NO_POSITION && cats[p].index > 0) { onLongClick(cats[p].index); true } else false
         }
         h.itemView.setOnFocusChangeListener { _, focused ->
             val p = h.bindingAdapterPosition

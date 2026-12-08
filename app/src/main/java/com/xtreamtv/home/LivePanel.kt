@@ -67,6 +67,9 @@ class LivePanel(private val activity: AppCompatActivity, private val root: View)
         root.findViewById<View>(R.id.videoBox).setOnClickListener { openFullscreen() }
     }
 
+    /** Chamado depois que a pessoa oculta um canal ou categoria: a tela precisa remontar a lista. */
+    var onHidden: (categoryHidden: Boolean) -> Unit = {}
+
     val visible: Boolean get() = root.visibility == View.VISIBLE
 
     /** O [v] está dentro do painel? */
@@ -86,21 +89,25 @@ class LivePanel(private val activity: AppCompatActivity, private val root: View)
         repo = repository
         items = newItems.filter { it.payload is StreamRef }
         root.visibility = View.VISIBLE
+        val hidden = HiddenStore(activity)
+        if (playing?.let(hidden::isHidden) == true) dropPlaying()
 
         root.findViewById<TextView>(R.id.listTitle).text =
             category.ifBlank { "Todos os canais" }
         root.findViewById<TextView>(R.id.listCount).text = "${items.size}"
 
-        // primeira vez: começa pelo último canal assistido (se estiver na lista) ou pelo primeiro
+        // primeira vez: começa pelo último canal assistido (se estiver na lista) ou pelo primeiro;
+        // canal adulto nunca abre sozinho
         if (playing == null) {
             val last = WatchHistory(activity).last()?.takeIf { it.tab == 0 }?.url
-            playing = items.firstOrNull { (it.payload as? StreamRef)?.url == last } ?: items.firstOrNull()
+            val safe = items.asSequence().filterNot { isAdult(it.subtitle) || isAdult(it.title) }
+            playing = safe.firstOrNull { (it.payload as? StreamRef)?.url == last } ?: safe.firstOrNull()
         }
         index = indexOfPlaying()
 
         val a = LiveChannelAdapter(items, ::loadNow, { pos ->
             if (pos == index) openFullscreen() else select(pos)
-        }, ::chooseEngine)
+        }, ::channelMenu)
         adapter = a
         list.adapter = a
         a.selected = index
@@ -126,7 +133,8 @@ class LivePanel(private val activity: AppCompatActivity, private val root: View)
                 handler.removeCallbacks(pickCategory)
                 if (idx != selectedCategory) onCategory(idx)
                 focusList()
-            })
+            },
+            onLongClick = ::categoryMenu)
         catAdapter = a
         catStrip.adapter = a
         selectedCategory = selected
@@ -255,7 +263,52 @@ class LivePanel(private val activity: AppCompatActivity, private val root: View)
         playback?.play(ref.url)
     }
 
-    /** Toque longo no canal: escolher o player só para ele. */
+    /** Segurar o OK no canal: ocultar ou escolher o player. */
+    private fun channelMenu(pos: Int) {
+        val item = items.getOrNull(pos) ?: return
+        androidx.appcompat.app.AlertDialog.Builder(activity)
+            .setTitle(item.title)
+            .setItems(arrayOf("Ocultar este canal", "Escolher o player")) { _, which ->
+                if (which == 0) {
+                    HiddenStore(activity).hideChannel(item)
+                    afterHide(item.title, categoryHidden = false)
+                } else chooseEngine(pos)
+            }
+            .setNegativeButton("Cancelar", null)
+            .show()
+    }
+
+    /** Segurar o OK na categoria: ocultar a categoria inteira. */
+    private fun categoryMenu(index: Int) {
+        val name = catEntries.firstOrNull { it.index == index }?.name ?: return
+        androidx.appcompat.app.AlertDialog.Builder(activity)
+            .setTitle(name)
+            .setItems(arrayOf("Ocultar esta categoria")) { _, _ ->
+                handler.removeCallbacks(pickCategory)
+                HiddenStore(activity).hideCategory(name)
+                afterHide(name, categoryHidden = true)
+            }
+            .setNegativeButton("Cancelar", null)
+            .show()
+    }
+
+    private fun afterHide(name: String, categoryHidden: Boolean) {
+        Toast.makeText(activity, "$name oculto. Para mostrar de novo: Configurações.", Toast.LENGTH_LONG).show()
+        onHidden(categoryHidden)
+    }
+
+    /** O canal que estava tocando foi ocultado: para o vídeo; a lista nova escolhe outro. */
+    private fun dropPlaying() {
+        playback?.release(); playback = null
+        infoJob?.cancel()
+        playing = null; index = -1
+        root.findViewById<TextView>(R.id.curName).text = ""
+        applyNow(null, "")
+        root.findViewById<ImageView>(R.id.curLogo).setImageDrawable(null)
+        root.findViewById<LinearLayout>(R.id.epgList).removeAllViews()
+    }
+
+    /** Escolher o player só para este canal. */
     private fun chooseEngine(pos: Int) {
         val item = items.getOrNull(pos) ?: return
         val ref = item.payload as? StreamRef ?: return

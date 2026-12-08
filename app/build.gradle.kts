@@ -20,6 +20,8 @@ android {
         // "dono/repositório" do GitHub: o Actions preenche sozinho; é de onde o app busca as atualizações
         // mpv traz bibliotecas nativas grandes: só as arquiteturas de TV/celular reais (sem x86)
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
+        // endereço do Worker que guarda a chave do TMDB (variável TMDB_PROXY no GitHub); a chave em si nunca entra no APK
+        buildConfigField("String", "TMDB_PROXY", "\"${System.getenv("TMDB_PROXY")?.trim() ?: ""}\"")
         buildConfigField("String", "UPDATE_REPO", "\"${System.getenv("GITHUB_REPOSITORY") ?: ""}\"")
     }
 

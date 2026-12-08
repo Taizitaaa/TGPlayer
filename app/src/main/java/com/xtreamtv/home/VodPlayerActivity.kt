@@ -98,6 +98,22 @@ class VodPlayerActivity : AppCompatActivity() {
     private var scrub: ScrubPreview? = null
     private var userAgent = "Mozilla/5.0"
 
+    // Ao Vivo em tela cheia: lista de canais, guia e resolução/FPS
+    private var overlay: LiveOverlay? = null
+    private var guideJob: Job? = null
+    private var lastFrames = -1
+    private var lastFramesAt = 0L
+    private var measuredFps = 0
+    private val statsTick = object : Runnable {
+        override fun run() {
+            val banner = findViewById<View>(R.id.infoPanel).visibility == View.VISIBLE
+            if (!banner && !guideOpen) return
+            updateLiveStats()
+            handler.postDelayed(this, 1_000)
+        }
+    }
+    private val guideOpen: Boolean get() = findViewById<View>(R.id.epgPanel).visibility == View.VISIBLE
+
     private val hideInfo = Runnable { findViewById<View>(R.id.infoPanel).visibility = View.GONE }
 
     private val handler = Handler(Looper.getMainLooper())
@@ -153,7 +169,27 @@ class VodPlayerActivity : AppCompatActivity() {
         playerView.findViewById<View>(R.id.btnQuality)?.setOnClickListener { toggleMenu(MenuKind.VIDEO) }
         playerView.findViewById<View>(R.id.btnSettings)?.setOnClickListener { toggleMenu(MenuKind.SETTINGS) }
         backCb = object : OnBackPressedCallback(false) {
-            override fun handleOnBackPressed() { if (playInfoOpen) closePlayInfo() else closeMenu() }
+            override fun handleOnBackPressed() {
+                when {
+                    overlay?.isOpen == true -> closeChannels()
+                    guideOpen -> closeGuide()
+                    playInfoOpen -> closePlayInfo()
+                    else -> closeMenu()
+                }
+            }
+        }
+        if (tab == 0) {
+            overlay = LiveOverlay(this, findViewById(R.id.chOverlay)) { list, pos ->
+                backCb.isEnabled = false
+                queueItems = list
+                PlaybackQueue.set(list, pos, PlaybackQueue.repo)
+                // escolheu o canal que já está tocando: só fecha a lista
+                if ((list.getOrNull(pos)?.payload as? StreamRef)?.url == url) { queueIndex = pos; showInfo() }
+                else tune(pos)
+            }
+            // celular/tablet: tocar na tela abre a lista de canais
+            playerView.setOnClickListener { openChannels() }
+            findViewById<View>(R.id.mpvSurface).setOnClickListener { openChannels() }
         }
         findViewById<View>(R.id.tabInfo).isActivated = true      // aba "Info" destacada
         findViewById<View>(R.id.btnFromStart).setOnClickListener {
@@ -172,6 +208,10 @@ class VodPlayerActivity : AppCompatActivity() {
         if (playInfoOpen) closePlayInfo()
 
         if (tab == 0) {
+            // veio da busca ou de outro lugar sem lista: garante o repositório para a lista e o guia
+            if (PlaybackQueue.repo == null) SourceStore(this).load()?.let {
+                PlaybackQueue.set(queueItems, queueIndex, ContentRepository(applicationContext, it))
+            }
             // Ao Vivo: quem escolhe o player (ExoPlayer ou mpv) e trata as falhas é o LivePlayback
             livePlayback = LivePlayback(this, playerView, findViewById(R.id.mpvSurface), object : LivePlayback.Ui {
                 override fun onMessage(text: String?) { if (text == null) hideMessage() else showMessage(text) }
@@ -640,6 +680,7 @@ class VodPlayerActivity : AppCompatActivity() {
     }
 
     private fun updateResolution() {
+        if (tab == 0) { updateLiveStats(); return }
         findViewById<TextView>(R.id.infoRes).apply {
             text = videoLabel
             visibility = if (videoLabel.isEmpty()) View.GONE else View.VISIBLE
@@ -664,6 +705,7 @@ class VodPlayerActivity : AppCompatActivity() {
         findViewById<ProgressBar>(R.id.infoProgress).visibility = View.GONE
         updateResolution()
         findViewById<View>(R.id.infoPanel).visibility = View.VISIBLE
+        if (live) { handler.removeCallbacks(statsTick); handler.postDelayed(statsTick, 1_000) }
         handler.removeCallbacks(hideInfo)
         handler.postDelayed(hideInfo, 6_000)
 
@@ -694,8 +736,12 @@ class VodPlayerActivity : AppCompatActivity() {
     private fun zap(delta: Int) {
         val n = queueItems.size
         if (n < 2) return
-        val i = ((queueIndex + delta) % n + n) % n
-        val next = queueItems[i]
+        tune(((queueIndex + delta) % n + n) % n)
+    }
+
+    /** Troca para o canal [i] da lista atual. */
+    private fun tune(i: Int) {
+        val next = queueItems.getOrNull(i) ?: return
         val ref = next.payload as? StreamRef ?: return
         queueIndex = i
         PlaybackQueue.index = i
@@ -703,11 +749,125 @@ class VodPlayerActivity : AppCompatActivity() {
         url = ref.url
         item = HomeItem(id = ref.url, title = next.title, subtitle = next.subtitle, imageUrl = next.imageUrl)
         retries = 0; triedAlternate = false; videoLabel = ""
+        lastFrames = -1; measuredFps = 0
         handler.removeCallbacksAndMessages(null)
         hideMessage()
         history.saveLast(tab, item, url)
         livePlayback?.play(url)
         showInfo()
+    }
+
+    // ---------- Ao Vivo: lista de canais, guia e resolução/FPS ----------
+    private fun openChannels() {
+        val o = overlay ?: return
+        if (o.isOpen) return
+        closeGuide()
+        handler.removeCallbacks(hideInfo)
+        findViewById<View>(R.id.infoPanel).visibility = View.GONE
+        backCb.isEnabled = true
+        o.open(url, queueItems)
+    }
+
+    private fun closeChannels() {
+        overlay?.close()
+        backCb.isEnabled = false
+    }
+
+    private fun statsText(): String {
+        val s = livePlayback?.stats() ?: return ""
+        // muitos canais não declaram o FPS: mede pelos quadros exibidos no último segundo ou mais
+        if (s.frames >= 0) {
+            val now = android.os.SystemClock.elapsedRealtime()
+            val elapsed = now - lastFramesAt
+            if (lastFrames < 0 || s.frames < lastFrames || elapsed > 3_000) {
+                lastFrames = s.frames; lastFramesAt = now
+            } else if (elapsed >= 900) {
+                measuredFps = Math.round((s.frames - lastFrames) * 1000f / elapsed)
+                lastFrames = s.frames; lastFramesAt = now
+            }
+        }
+        val fps = if (s.fps > 0f) Math.round(s.fps) else measuredFps
+        return listOfNotNull("${s.width}×${s.height}", if (fps > 0) "$fps fps" else null, s.codec).joinToString(" · ")
+    }
+
+    private fun updateLiveStats() {
+        val text = statsText()
+        findViewById<TextView>(R.id.infoRes).apply {
+            this.text = text
+            visibility = if (text.isEmpty()) View.GONE else View.VISIBLE
+        }
+        findViewById<TextView>(R.id.epgStats).text = text
+    }
+
+    /** Guia do canal atual, à direita. */
+    private fun openGuide() {
+        handler.removeCallbacks(hideInfo)
+        findViewById<View>(R.id.infoPanel).visibility = View.GONE
+        findViewById<View>(R.id.epgPanel).visibility = View.VISIBLE
+        backCb.isEnabled = true
+        findViewById<TextView>(R.id.epgName).text = item.title
+        handler.removeCallbacks(statsTick)
+        statsTick.run()
+        val box = findViewById<LinearLayout>(R.id.epgItems)
+        box.removeAllViews()
+        box.addView(guideLine("Carregando o guia…", false))
+        findViewById<ScrollView>(R.id.epgScroll).scrollTo(0, 0)
+        guideJob?.cancel()
+        val playing = url
+        guideJob = lifecycleScope.launch {
+            // canal aberto pela busca não traz o id do guia: procura na lista
+            val ref = epgRef ?: runCatching { PlaybackQueue.repo?.rows(0) }.getOrNull().orEmpty()
+                .asSequence().flatMap { it.items.asSequence() }
+                .mapNotNull { it.payload as? StreamRef }.firstOrNull { it.url == playing }
+            val list = if (ref == null) emptyList() else PlaybackQueue.repo?.schedule(ref).orEmpty()
+            box.removeAllViews()
+            if (list.isEmpty()) box.addView(guideLine("Sem programação disponível para este canal.", false))
+            val f = java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault())
+            val now = System.currentTimeMillis()
+            list.take(20).forEach {
+                box.addView(guideLine("${f.format(it.startMs)}   ${it.title}", now in it.startMs until it.stopMs))
+            }
+        }
+    }
+
+    private fun guideLine(text: String, current: Boolean) = TextView(this).apply {
+        this.text = text
+        textSize = 13f
+        maxLines = 2
+        ellipsize = android.text.TextUtils.TruncateAt.END
+        setTextColor(if (current) 0xFFFFFFFF.toInt() else 0x99FFFFFF.toInt())
+        if (current) setTypeface(typeface, android.graphics.Typeface.BOLD)
+        setPadding(0, dp(7), 0, dp(7))
+    }
+
+    private fun closeGuide() {
+        guideJob?.cancel()
+        findViewById<View>(R.id.epgPanel).visibility = View.GONE
+        backCb.isEnabled = false
+    }
+
+    /** Controle remoto no Ao Vivo, com a lista de canais fechada. true = tecla tratada. */
+    private fun liveKey(code: Int, first: Boolean): Boolean {
+        val up = code == KeyEvent.KEYCODE_DPAD_UP
+        val down = code == KeyEvent.KEYCODE_DPAD_DOWN
+        val ok = code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER
+        val side = code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_RIGHT
+        if (guideOpen) {
+            if (up || down) findViewById<ScrollView>(R.id.epgScroll).smoothScrollBy(0, dp(if (up) -80 else 80))
+            else if (ok || side) { if (first) closeGuide() }
+            else return false
+            return true
+        }
+        when {
+            up || code == KeyEvent.KEYCODE_CHANNEL_UP || code == KeyEvent.KEYCODE_PAGE_UP -> zap(+1)
+            down || code == KeyEvent.KEYCODE_CHANNEL_DOWN || code == KeyEvent.KEYCODE_PAGE_DOWN -> zap(-1)
+            ok || code == KeyEvent.KEYCODE_DPAD_LEFT -> if (first) openChannels()
+            code == KeyEvent.KEYCODE_DPAD_RIGHT || code == KeyEvent.KEYCODE_GUIDE || code == KeyEvent.KEYCODE_MENU ->
+                if (first) openGuide()
+            code == KeyEvent.KEYCODE_INFO -> showInfo()
+            else -> return false
+        }
+        return true
     }
 
     // ---------- erros ----------
@@ -807,6 +967,8 @@ class VodPlayerActivity : AppCompatActivity() {
     // ---------- ciclo de vida ----------
     override fun onStop() {
         handler.removeCallbacksAndMessages(null)
+        if (overlay?.isOpen == true) closeChannels()
+        if (tab == 0) closeGuide()
         scrub?.closeSource()
         saveProgress()
         livePlayback?.release()
@@ -848,6 +1010,14 @@ class VodPlayerActivity : AppCompatActivity() {
 
     /** Antes do PlayerView (que engoliria o D-pad para mostrar os controles): abre/fecha o painel de informações. */
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (tab == 0) {
+            if (overlay?.isOpen == true) {
+                // segurar o OK que abriu a lista não pode escolher um canal sem querer
+                val ok = event.keyCode == KeyEvent.KEYCODE_DPAD_CENTER || event.keyCode == KeyEvent.KEYCODE_ENTER
+                if (ok && event.repeatCount > 0) return true
+            } else if (event.action == KeyEvent.ACTION_DOWN && liveKey(event.keyCode, event.repeatCount == 0)) return true
+            return super.dispatchKeyEvent(event)
+        }
         if (tab != 0 && event.action == KeyEvent.ACTION_DOWN) {
             val k = event.keyCode
             if (playInfoOpen) {
@@ -867,13 +1037,6 @@ class VodPlayerActivity : AppCompatActivity() {
     // Teclas de mídia e D-pad: OK mostra os controles; esquerda/direita pulam 15s em VOD.
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         val p = player
-        if (tab == 0) {
-            when (keyCode) {
-                KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_CHANNEL_UP, KeyEvent.KEYCODE_PAGE_UP -> { zap(+1); return true }
-                KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_CHANNEL_DOWN, KeyEvent.KEYCODE_PAGE_DOWN -> { zap(-1); return true }
-                KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_INFO -> { showInfo(); return true }
-            }
-        }
         if (p != null && tab != 0 && !playInfoOpen && !playerView.isControllerFullyVisible) {
             when (keyCode) {
                 KeyEvent.KEYCODE_DPAD_LEFT -> { p.seekTo((p.currentPosition - 15_000).coerceAtLeast(0)); return true }
