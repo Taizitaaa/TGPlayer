@@ -34,13 +34,23 @@ class GlassBlurLinearLayout @JvmOverloads constructor(
 
     private val density = resources.displayMetrics.density
     private var cornerPx = 24f * density
-    private var blurRadius = 3                 // em pixels da miniatura (≈ 18 px reais com downscale 6)
-    private val downscale = 6f
+    private var blurRadius = 4                 // em pixels da miniatura (≈ 32 px reais com downscale 8)
+    private val downscale = 8f
+    private val passes = 3                     // 3 passadas de box blur ≈ gaussiano (sem "quadradinhos")
     private val minIntervalMs = 140L
 
     private val paint = Paint(Paint.FILTER_BITMAP_FLAG).apply {
-        // vidro costuma realçar um pouco as cores de trás
-        colorFilter = ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(1.3f) })
+        // material "fosco" da Apple: cores de trás mais vivas (saturação) e um pouco mais escuras para o ícone branco ler bem
+        colorFilter = ColorMatrixColorFilter(ColorMatrix().apply {
+            setSaturation(1.8f)
+            postConcat(ColorMatrix(floatArrayOf(
+                0.78f, 0f, 0f, 0f, 0f,
+                0f, 0.78f, 0f, 0f, 0f,
+                0f, 0f, 0.78f, 0f, 0f,
+                0f, 0f, 0f, 1f, 0f
+            )))
+        })
+        isDither = true
     }
     private val dst = Rect()
     private val loc = IntArray(2)
@@ -65,6 +75,7 @@ class GlassBlurLinearLayout @JvmOverloads constructor(
         } finally {
             a.recycle()
         }
+        if (!isInEditMode) blurRadius = PlayerPrefs(context).glassBlur   // o que a pessoa escolheu em Configurações
         setWillNotDraw(false)
         outlineProvider = object : ViewOutlineProvider() {
             override fun getOutline(view: View, outline: Outline) {
@@ -72,6 +83,16 @@ class GlassBlurLinearLayout @JvmOverloads constructor(
             }
         }
         clipToOutline = true
+    }
+
+    /** Relê o nível salvo em Configurações e redesenha o vidro na hora. */
+    fun reloadBlur() {
+        val level = PlayerPrefs(context).glassBlur
+        if (level == blurRadius) return
+        blurRadius = level
+        ready = false
+        lastHash = 0
+        invalidate()
     }
 
     private val trailingRun = Runnable { trailing = false; invalidate() }
@@ -129,13 +150,27 @@ class GlassBlurLinearLayout @JvmOverloads constructor(
         val dx = (loc[0] - ploc[0]).toFloat()
         val dy = (loc[1] - ploc[1]).toFloat()
 
-        bmp.eraseColor(0)
+        bmp.eraseColor(0xFF141414.toInt())   // cor de fundo do app: se nada desenhar atrás, o vidro não fica transparente/preto
         c.save()
         c.scale(bmp.width / width.toFloat(), bmp.height / height.toFloat())
         c.translate(-dx, -dy)
         capturing = true
         try {
-            parentView.draw(c)               // o draw() desta view devolve cedo enquanto capturing = true
+            val group = parentView as? android.view.ViewGroup
+            if (group == null) {
+                parentView.draw(c)
+            } else {
+                val me = group.indexOfChild(this)
+                for (i in 0 until me) {                    // só o que o pai desenha POR BAIXO desta barra
+                    val ch = group.getChildAt(i)
+                    if (ch.visibility != View.VISIBLE || ch.alpha <= 0f) continue
+                    val cs = c.save()
+                    c.translate(ch.left + ch.translationX, ch.top + ch.translationY)
+                    if (ch.alpha < 1f) c.saveLayerAlpha(0f, 0f, ch.width.toFloat(), ch.height.toFloat(), (ch.alpha * 255).toInt())
+                    ch.draw(c)
+                    c.restoreToCount(cs)
+                }
+            }
         } catch (t: Throwable) {
             failed = true
             ready = false
@@ -148,7 +183,7 @@ class GlassBlurLinearLayout @JvmOverloads constructor(
         val w = bmp.width
         val h = bmp.height
         bmp.getPixels(px, 0, w, 0, 0, w, h)
-        repeat(2) {
+        repeat(passes) {
             boxBlur(px, tmp, w, h, blurRadius, horizontal = true)
             boxBlur(tmp, px, w, h, blurRadius, horizontal = false)
         }
@@ -163,18 +198,23 @@ class GlassBlurLinearLayout @JvmOverloads constructor(
 
     private fun boxBlur(src: IntArray, out: IntArray, w: Int, h: Int, r: Int, horizontal: Boolean) {
         val n = 2 * r + 1
-        for (y in 0 until h) {
-            for (x in 0 until w) {
-                var rr = 0; var g = 0; var b = 0
-                for (k in -r..r) {
-                    val sx = if (horizontal) (x + k).coerceIn(0, w - 1) else x
-                    val sy = if (horizontal) y else (y + k).coerceIn(0, h - 1)
-                    val p = src[sy * w + sx]
-                    rr += (p shr 16) and 0xFF
-                    g += (p shr 8) and 0xFF
-                    b += p and 0xFF
-                }
-                out[y * w + x] = (0xFF shl 24) or ((rr / n) shl 16) or ((g / n) shl 8) or (b / n)
+        val lines = if (horizontal) h else w
+        val len = if (horizontal) w else h
+        val step = if (horizontal) 1 else w
+        for (l in 0 until lines) {
+            val base = if (horizontal) l * w else l
+            var rr = 0; var g = 0; var b = 0
+            for (k in -r..r) {
+                val p = src[base + k.coerceIn(0, len - 1) * step]
+                rr += (p shr 16) and 0xFF; g += (p shr 8) and 0xFF; b += p and 0xFF
+            }
+            for (i in 0 until len) {
+                out[base + i * step] = (0xFF shl 24) or ((rr / n) shl 16) or ((g / n) shl 8) or (b / n)
+                val add = src[base + (i + r + 1).coerceAtMost(len - 1) * step]
+                val sub = src[base + (i - r).coerceAtLeast(0) * step]
+                rr += ((add shr 16) and 0xFF) - ((sub shr 16) and 0xFF)
+                g += ((add shr 8) and 0xFF) - ((sub shr 8) and 0xFF)
+                b += (add and 0xFF) - (sub and 0xFF)
             }
         }
     }

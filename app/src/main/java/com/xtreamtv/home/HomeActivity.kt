@@ -1049,6 +1049,7 @@ class HomeActivity : AppCompatActivity() {
 
     override fun onStart() {
         super.onStart()
+        findViewById<GlassBlurLinearLayout>(R.id.sideMenu).reloadBlur()   // nível de desfoque mudou em Configurações?
         trailer.resume()
         if (currentTab == HOME) startHeroTicker()
         if (currentTab == 0) live.start()          // volta do player: retoma o canal (e o que trocou na tela cheia)

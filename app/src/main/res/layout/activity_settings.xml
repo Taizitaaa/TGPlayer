@@ -57,6 +57,28 @@
             android:text="Mostra o elenco no painel do topo. As fotos vêm do TMDB: sem a chave acima aparecem só os nomes."
             android:textColor="@color/pb_muted" android:textSize="11sp" />
 
+        <!-- Vidro -->
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginTop="24dp" android:text="Vidro da barra"
+            android:textColor="@color/pb_ink" android:textSize="15sp" android:textStyle="bold" />
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="8dp" android:gravity="center_vertical"
+            android:orientation="horizontal">
+            <TextView android:id="@+id/btnBlurMinus" style="@style/PbButton"
+                android:layout_width="56dp" android:paddingStart="0dp" android:paddingEnd="0dp"
+                android:text="−" android:textSize="18sp" />
+            <TextView android:id="@+id/txtBlurLevel" android:layout_width="0dp"
+                android:layout_height="wrap_content" android:layout_weight="1"
+                android:gravity="center" android:textColor="@color/pb_ink" android:textSize="13sp" />
+            <TextView android:id="@+id/btnBlurPlus" style="@style/PbButton"
+                android:layout_width="56dp" android:paddingStart="0dp" android:paddingEnd="0dp"
+                android:text="+" android:textSize="18sp" />
+        </LinearLayout>
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="Quanto desfocar o que aparece atrás da barra do topo (efeito fosco). Menos = vidro mais transparente; mais = mais fosco."
+            android:textColor="@color/pb_muted" android:textSize="11sp" />
+
         <!-- Lista -->
         <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:layout_marginTop="24dp" android:text="Lista"

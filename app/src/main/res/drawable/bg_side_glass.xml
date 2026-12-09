@@ -1,50 +1,35 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Floating Pill · Dark Glassmorphism (vidro "estático", sem blur).
-     Camadas (de baixo para cima): tinta escura -> brilho diagonal -> luz no topo -> borda interna -> borda externa.
-     O desfoque real do que está atrás vem do GlassBlurLinearLayout; aqui ficam só a tinta e os realces.
-     O raio é grande de propósito: o Android limita ao máximo possível, então vira uma cápsula completa. -->
+<!-- Cápsula de vidro fosco · estilo Apple TV (tvOS).
+     O desfoque do que está atrás vem do GlassBlurLinearLayout; aqui ficam só a tinta leve e os realces.
+     Camadas (baixo -> cima): véu escuro suave (contraste) -> véu claro (fosco) -> luz do topo -> borda interna -> borda de luz. -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- tinta escura: escurece o fundo desfocado e dá o ar de "vidro fumê" -->
     <item>
         <shape android:shape="rectangle">
-            <solid android:color="#BF0A0B10" />
+            <solid android:color="#40101216" />
             <corners android:radius="100dp" />
         </shape>
     </item>
-    <!-- reflexo diagonal bem suave (canto superior esquerdo -> inferior direito) -->
     <item>
         <shape android:shape="rectangle">
-            <gradient android:angle="315" android:startColor="#1FFFFFFF" android:endColor="#03FFFFFF" />
+            <gradient android:angle="270" android:startColor="#2EFFFFFF" android:endColor="#14FFFFFF" />
             <corners android:radius="100dp" />
         </shape>
     </item>
-    <!-- luz no topo que some até ~30% da altura; um fiapo de luz volta na base -->
     <item>
         <shape android:shape="rectangle">
-            <gradient
-                android:angle="270"
-                android:startColor="#26FFFFFF"
-                android:centerColor="#00FFFFFF"
-                android:centerY="0.3"
-                android:endColor="#0AFFFFFF" />
+            <gradient android:angle="270" android:startColor="#33FFFFFF" android:centerColor="#00FFFFFF" android:centerY="0.45" android:endColor="#00FFFFFF" />
             <corners android:radius="100dp" />
         </shape>
     </item>
-    <!-- borda interna (profundidade) -->
-    <item
-        android:bottom="1dp"
-        android:left="1dp"
-        android:right="1dp"
-        android:top="1dp">
+    <item android:bottom="1dp" android:left="1dp" android:right="1dp" android:top="1dp">
         <shape android:shape="rectangle">
-            <stroke android:width="1dp" android:color="#0FFFFFFF" />
+            <stroke android:width="1dp" android:color="#14FFFFFF" />
             <corners android:radius="100dp" />
         </shape>
     </item>
-    <!-- borda externa do vidro -->
     <item>
         <shape android:shape="rectangle">
-            <stroke android:width="1dp" android:color="#38FFFFFF" />
+            <stroke android:width="1dp" android:color="#4DFFFFFF" />
             <corners android:radius="100dp" />
         </shape>
     </item>

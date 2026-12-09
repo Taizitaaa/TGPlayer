@@ -34,4 +34,9 @@ class PlayerPrefs(ctx: Context) {
     var showCast: Boolean
         get() = sp.getBoolean("show_cast", true)
         set(v) = sp.edit().putBoolean("show_cast", v).apply()
+
+    /** Força do desfoque do vidro da barra do topo (1 = leve, 8 = bem fosco). */
+    var glassBlur: Int
+        get() = sp.getInt("glass_blur", 4).coerceIn(1, 8)
+        set(v) = sp.edit().putInt("glass_blur", v.coerceIn(1, 8)).apply()
 }

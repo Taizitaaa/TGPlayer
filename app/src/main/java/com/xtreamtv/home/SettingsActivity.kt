@@ -38,6 +38,12 @@ class SettingsActivity : AppCompatActivity() {
         castLabel()
         btnCast.setOnClickListener { prefs.showCast = !prefs.showCast; castLabel() }
 
+        val txtBlur = findViewById<TextView>(R.id.txtBlurLevel)
+        fun blurLabel() { txtBlur.text = "Desfoque: ${prefs.glassBlur} de 8" }
+        blurLabel()
+        findViewById<TextView>(R.id.btnBlurMinus).setOnClickListener { prefs.glassBlur -= 1; blurLabel() }
+        findViewById<TextView>(R.id.btnBlurPlus).setOnClickListener { prefs.glassBlur += 1; blurLabel() }
+
         findViewById<TextView>(R.id.btnHidden).setOnClickListener { showHidden() }
         findViewById<TextView>(R.id.btnSaveTmdb).setOnClickListener { saveTmdb() }
         findViewById<TextView>(R.id.btnChangeList).setOnClickListener {

@@ -171,17 +171,18 @@
             android:background="@drawable/bg_hero_top" />
     </FrameLayout>
 
-    <!-- Barra de navegação: pílula flutuante horizontal no topo (Dark Glassmorphism, sem blur).
+    <!-- Barra de navegação: pílula flutuante no topo, vidro fosco estilo Apple TV (desfoque real do que está atrás).
          Mesmos ícones de antes + o botão de perfil no fim. Cada ícone abre a sua lista. -->
-    <LinearLayout
+    <com.xtreamtv.home.GlassBlurLinearLayout
         android:id="@+id/sideMenu"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_gravity="top|center_horizontal"
         android:layout_marginTop="10dp"
         android:background="@drawable/bg_side_glass"
-        android:clipToOutline="true"
         android:elevation="14dp"
+        app:glassBlur="4"
+        app:glassRadius="100dp"
         android:gravity="center_vertical"
         android:orientation="horizontal"
         android:paddingStart="6dp"
@@ -212,7 +213,7 @@
             android:layout_marginStart="10dp"
             android:background="@drawable/bg_square_btn" android:scaleType="fitXY"
             android:contentDescription="Perfil" android:padding="0dp" android:src="@drawable/ic_avatar" />
-    </LinearLayout>
+    </com.xtreamtv.home.GlassBlurLinearLayout>
 
     <!-- Painel grande do topo (Filmes e Séries): título, sinopse e elenco do item em foco -->
     <LinearLayout
