@@ -71,8 +71,8 @@
                 android:layout_height="match_parent"
                 android:gravity="center_vertical"
                 android:orientation="vertical"
-                android:paddingStart="88dp"
-                android:paddingTop="40dp"
+                android:paddingStart="28dp"
+                android:paddingTop="64dp"
                 android:paddingEnd="8dp">
 
                 <!-- etiquetas: novidade, popularidade e tipo -->
@@ -171,82 +171,47 @@
             android:background="@drawable/bg_hero_top" />
     </FrameLayout>
 
-    <!-- Barra superior (marca, data e perfil) -->
-    <com.xtreamtv.home.GlassBlurLinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginStart="72dp"
-        android:layout_marginTop="14dp"
-        android:layout_marginEnd="16dp"
-        android:background="@drawable/bg_glass_pill"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
-        android:paddingStart="18dp"
-        android:paddingTop="3dp"
-        android:paddingEnd="4dp"
-        android:paddingBottom="3dp"
-        app:glassBlur="3"
-        app:glassRadius="40dp">
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="xtreamtv"
-            android:textColor="@color/pb_ink"
-            android:textSize="19sp"
-            android:textStyle="bold" />
-
-        <View android:layout_width="0dp" android:layout_height="1dp" android:layout_weight="1" />
-
-        <TextView
-            android:id="@+id/txtDate"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginEnd="12dp"
-            android:textColor="@color/pb_ink"
-            android:textSize="12sp" />
-
-        <ImageButton android:id="@+id/btnProfile" style="@style/PbRoundBtn"
-            android:background="@drawable/bg_square_btn" android:scaleType="fitXY"
-            android:contentDescription="Perfil" android:padding="0dp" android:src="@drawable/ic_avatar" />
-    </com.xtreamtv.home.GlassBlurLinearLayout>
-
-    <!-- Barra lateral só de ícones: pílula flutuante (Dark Glassmorphism), centralizada na vertical.
-         Mesma largura/margem de antes (borda direita em 64dp), então o conteúdo não se desloca.
-         Cada ícone abre a sua lista no painel ao lado. -->
+    <!-- Barra de navegação: pílula flutuante horizontal no topo (Dark Glassmorphism, sem blur).
+         Mesmos ícones de antes + o botão de perfil no fim. Cada ícone abre a sua lista. -->
     <LinearLayout
         android:id="@+id/sideMenu"
-        android:layout_width="56dp"
+        android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_gravity="start|center_vertical"
-        android:layout_marginStart="8dp"
-        android:layout_marginTop="8dp"
-        android:layout_marginBottom="8dp"
+        android:layout_gravity="top|center_horizontal"
+        android:layout_marginTop="10dp"
         android:background="@drawable/bg_side_glass"
-        android:elevation="14dp"
-        android:gravity="center_horizontal"
-        android:orientation="vertical"
         android:clipToOutline="true"
-        android:paddingBottom="8dp">
+        android:elevation="14dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="6dp"
+        android:paddingTop="6dp"
+        android:paddingEnd="10dp"
+        android:paddingBottom="6dp">
 
-        <ImageButton android:id="@+id/btnSearch" style="@style/PbRailBtn"
+        <ImageButton android:id="@+id/btnSearch" style="@style/PbRailBtnH"
             android:contentDescription="Buscar" android:src="@drawable/ic_search" />
 
-        <View style="@style/PbRailDivider" />
+        <View style="@style/PbRailDividerH" />
 
-        <ImageButton android:id="@+id/btnHome" style="@style/PbRailBtn"
+        <ImageButton android:id="@+id/btnHome" style="@style/PbRailBtnH"
             android:contentDescription="Início" android:src="@drawable/ic_home" />
-        <ImageButton android:id="@+id/tabSeries" style="@style/PbRailBtn"
+        <ImageButton android:id="@+id/tabSeries" style="@style/PbRailBtnH"
             android:contentDescription="Séries" android:src="@drawable/ic_series" />
-        <ImageButton android:id="@+id/tabLive" style="@style/PbRailBtn"
+        <ImageButton android:id="@+id/tabLive" style="@style/PbRailBtnH"
             android:contentDescription="Canais" android:src="@drawable/ic_tv" />
-        <ImageButton android:id="@+id/tabMovies" style="@style/PbRailBtn"
+        <ImageButton android:id="@+id/tabMovies" style="@style/PbRailBtnH"
             android:contentDescription="Filmes" android:src="@drawable/ic_movie" />
 
-        <View style="@style/PbRailDivider" />
+        <View style="@style/PbRailDividerH" />
 
-        <ImageButton android:id="@+id/btnSettings" style="@style/PbRailBtn"
+        <ImageButton android:id="@+id/btnSettings" style="@style/PbRailBtnH"
             android:contentDescription="Configurações" android:src="@drawable/ic_settings" />
+
+        <ImageButton android:id="@+id/btnProfile" style="@style/PbRoundBtn"
+            android:layout_marginStart="10dp"
+            android:background="@drawable/bg_square_btn" android:scaleType="fitXY"
+            android:contentDescription="Perfil" android:padding="0dp" android:src="@drawable/ic_avatar" />
     </LinearLayout>
 
     <!-- Painel grande do topo (Filmes e Séries): título, sinopse e elenco do item em foco -->
@@ -255,8 +220,8 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_gravity="top|start"
-        android:layout_marginStart="76dp"
-        android:layout_marginTop="54dp"
+        android:layout_marginStart="24dp"
+        android:layout_marginTop="76dp"
         android:layout_marginEnd="24dp"
         android:orientation="vertical">
 
@@ -285,7 +250,7 @@
         android:id="@+id/rowsList"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:layout_marginStart="76dp"
+        android:layout_marginStart="16dp"
         android:layout_marginTop="196dp"
         android:clipChildren="false"
         android:clipToPadding="false"
@@ -297,7 +262,7 @@
         android:id="@+id/gridList"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:layout_marginStart="76dp"
+        android:layout_marginStart="16dp"
         android:layout_marginTop="196dp"
         android:clipChildren="false"
         android:clipToPadding="false"
@@ -314,8 +279,8 @@
         layout="@layout/view_live_panel"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:layout_marginStart="64dp"
-        android:layout_marginTop="52dp"
+        android:layout_marginStart="8dp"
+        android:layout_marginTop="74dp"
         android:visibility="gone" />
 
     <!-- Lista de categorias: some por padrão; aparece ao apertar "esquerda" no começo do conteúdo -->
@@ -323,8 +288,8 @@
         android:id="@+id/catList"
         android:layout_width="190dp"
         android:layout_height="match_parent"
-        android:layout_marginStart="72dp"
-        android:layout_marginTop="76dp"
+        android:layout_marginStart="16dp"
+        android:layout_marginTop="84dp"
         android:layout_marginBottom="14dp"
         android:background="@drawable/bg_cat_panel"
         android:clipToPadding="false"

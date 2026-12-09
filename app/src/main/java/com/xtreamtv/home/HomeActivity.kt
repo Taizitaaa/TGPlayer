@@ -27,7 +27,6 @@ import com.xtreamtv.R
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
-import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
@@ -156,10 +155,6 @@ class HomeActivity : AppCompatActivity() {
         }
 
         setupHero()
-
-        findViewById<TextView>(R.id.txtDate).text =
-            SimpleDateFormat("EEEE, d 'de' MMMM", Locale("pt", "BR")).format(Date())
-                .replaceFirstChar { it.uppercase() }
 
         // Lupa = buscar canais, filmes e séries
         findViewById<View>(R.id.btnSearch).setOnClickListener {
@@ -611,7 +606,7 @@ class HomeActivity : AppCompatActivity() {
     /** Filmes e Séries: 5 colunas, ou 6 quando a tela é larga o bastante (cards de ~140dp ou mais). */
     private fun catalogColumns(): Int {
         val d = resources.displayMetrics
-        val usableDp = d.widthPixels / d.density - 76f - 32f      // menos o menu lateral e as margens
+        val usableDp = d.widthPixels / d.density - 16f - 32f      // menos a margem esquerda e as margens
         return (usableDp / 140f).toInt().coerceIn(5, 6)
     }
 
