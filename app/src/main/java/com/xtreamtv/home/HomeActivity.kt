@@ -219,7 +219,8 @@ class HomeActivity : AppCompatActivity() {
     private val heroInfoDone = HashSet<String>()            // itens cujas informações já terminaram de chegar (com ou sem sucesso)
     private val heroTick = object : Runnable {
         override fun run() {
-            if (currentTab == HOME && heroItems.size > 1) showHero((heroIndex + 1) % heroItems.size)
+            if (currentTab == HOME && heroItems.size > 1 && !(trailer.isActive && trailerPlaying))
+                showHero((heroIndex + 1) % heroItems.size)
             uiHandler.postDelayed(this, HERO_MS)
         }
     }
@@ -259,8 +260,7 @@ class HomeActivity : AppCompatActivity() {
         if (inHero == heroFocused) return
         heroFocused = inHero
         if (inHero) {
-            stopHeroTicker()                                 // quem está olhando o destaque não quer que ele troque
-            scheduleTrailer()
+            scheduleTrailer()                                // o carrossel continua passando; só pausa enquanto o trailer toca
         } else {
             stopTrailer()
             if (currentTab == HOME) startHeroTicker()
@@ -317,7 +317,7 @@ class HomeActivity : AppCompatActivity() {
 
     private fun startHeroTicker() {
         uiHandler.removeCallbacks(heroTick)
-        if (heroItems.size > 1 && !heroFocused) uiHandler.postDelayed(heroTick, HERO_MS)
+        if (heroItems.size > 1) uiHandler.postDelayed(heroTick, HERO_MS)
     }
 
     private fun stopHeroTicker() = uiHandler.removeCallbacks(heroTick)
@@ -411,7 +411,6 @@ class HomeActivity : AppCompatActivity() {
     private fun showDetailImage(url: String?) {
         val iv = findViewById<ImageView>(R.id.detailImage)
         if (url.isNullOrBlank()) { detailImageUrl = null; iv.setImageDrawable(null); return }
-        setAmbient(url)
         if (url == detailImageUrl) return
         detailImageUrl = url
         iv.load(url) {
@@ -477,7 +476,7 @@ class HomeActivity : AppCompatActivity() {
             iv.setImageDrawable(null)
             return
         }
-        setAmbient(img)
+        if (ambientUrl == null) setAmbient(img)      // só o primeiro fundo vem do destaque; depois ele muda ao passar pelos cards
         iv.load(img) {
             crossfade(700)
             listener(object : ImageRequest.Listener {
