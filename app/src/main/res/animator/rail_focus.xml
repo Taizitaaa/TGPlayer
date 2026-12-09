@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Item da barra lateral cresce ~12% ao receber foco e volta ao normal ao perder -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_focused="true">
+        <set>
+            <objectAnimator android:duration="140" android:propertyName="scaleX" android:valueTo="1.12" android:valueType="floatType" />
+            <objectAnimator android:duration="140" android:propertyName="scaleY" android:valueTo="1.12" android:valueType="floatType" />
+        </set>
+    </item>
+    <item>
+        <set>
+            <objectAnimator android:duration="140" android:propertyName="scaleX" android:valueTo="1.0" android:valueType="floatType" />
+            <objectAnimator android:duration="140" android:propertyName="scaleY" android:valueTo="1.0" android:valueType="floatType" />
+        </set>
+    </item>
+</selector>

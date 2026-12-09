@@ -182,7 +182,8 @@ class HomeActivity : AppCompatActivity() {
         findViewById<View>(R.id.btnSettings).setOnLongClickListener {
             Updater.check(this, manual = true); true
         }
-        Updater.check(this)             // ao abrir o app: avisa se houver versão nova
+        // verificar atualização pode esperar: não disputa CPU/rede com a abertura da Home
+        uiHandler.postDelayed({ if (!isFinishing && !isDestroyed) Updater.check(this) }, 6_000L)
 
         // Voltar sobe um nível por vez: categorias -> conteúdo -> abas -> Canais -> sair
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
@@ -492,17 +493,29 @@ class HomeActivity : AppCompatActivity() {
         val r = repo ?: return
         val cfg = loadedCfg ?: return
         val profile = loadedProfile
-        if (heroBackdrops.isEmpty()) heroBackdrops.putAll(HomeSnapshot.loadBackdrops(this, cfg, profile))
-        var snapshotShown = false
-        if (!r.isCached(1) || !r.isCached(2)) {
+        // Os arquivos da cópia são lidos FORA da thread principal (ou já vêm prontos do aquecimento feito na
+        // tela de perfil): a Home desenha as barras na hora e as fileiras entram logo em seguida.
+        lifecycleScope.launch {
+            var snapshotShown = false
+            val needSnap = !r.isCached(1) || !r.isCached(2)
+            val pre = Warmup.takeSnapshot(cfg, profile)
+            val (snap, bd) = pre ?: kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                (if (needSnap) HomeSnapshot.load(this@HomeActivity, cfg, profile) else null) to
+                    (if (heroBackdrops.isEmpty()) HomeSnapshot.loadBackdrops(this@HomeActivity, cfg, profile) else emptyMap())
+            }
+            if (cfg != loadedCfg) return@launch                      // a lista mudou enquanto lia
+            if (heroBackdrops.isEmpty()) heroBackdrops.putAll(bd)
             // catálogo ainda não está em memória: mostra a cópia da última vez na hora e segue carregando
-            val snap = HomeSnapshot.load(this, cfg, profile)
-            if (snap != null) {
+            if (snap != null && needSnap && currentTab == HOME && !(r.isCached(1) && r.isCached(2))) {
                 applyHome(homeRows(snap.rows), snap.hero)
                 snapshotShown = true
                 findViewById<View>(R.id.loading).visibility = View.GONE
             }   // sem tela de "carregando": o catálogo chega em segundo plano
+            loadHomeFull(r, cfg, profile, snapshotShown)
         }
+    }
+
+    private fun loadHomeFull(r: ContentRepository, cfg: SourceConfig, profile: String?, snapshotShown: Boolean) {
         lifecycleScope.launch {
             val (movies, series) = try {
                 coroutineScope {
@@ -766,7 +779,7 @@ class HomeActivity : AppCompatActivity() {
             loadedCfg = cfg
             heroBackdrops.clear(); heroInfos.clear(); heroInfoDone.clear()
             lifecycleScope.launch(kotlinx.coroutines.Dispatchers.Default) { CatalogRefreshWorker.schedule(this@HomeActivity) }
-            repo = ContentRepository(applicationContext, cfg)
+            repo = Warmup.repoFor(applicationContext, cfg)      // o mesmo que foi aquecido na tela de perfil
             watchProgress(repo!!)
             SearchActivity.repo = repo         // a busca reaproveita o catálogo já em memória
             live.reset()

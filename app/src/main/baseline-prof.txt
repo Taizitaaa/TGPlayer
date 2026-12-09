@@ -1,8 +1,30 @@
-# Baseline Profile escrito à mão: pré-compila (AOT) o caminho quente das listas.
-HSPLcom/xtreamtv/home/**->**(**)**
-HSPLcom/xtreamtv/XtreamApp;->**(**)**
-HSPLandroidx/recyclerview/widget/**->**(**)**
-HSPLcoil/**->**(**)**
+# Baseline Profile escrito à mão: pré-compila (AOT) a abertura do app e o caminho quente das listas.
+# H = método quente, S = usado na abertura, P = usado logo depois da abertura, L = classe carregada.
+# O app (perfil -> Início) e as bibliotecas que a abertura atravessa:
+HSPLcom/xtreamtv/**->**(**)**
 Lcom/xtreamtv/**;
+# Coil 3 (o pacote é coil3, não coil: o perfil antigo apontava para o Coil 2 e não pegava nada)
+HSPLcoil3/**->**(**)**
+Lcoil3/**;
+HSPLandroidx/recyclerview/widget/**->**(**)**
 Landroidx/recyclerview/widget/**;
-Lcoil/**;
+HSPLandroidx/appcompat/**->**(**)**
+Landroidx/appcompat/**;
+HSPLandroidx/core/**->**(**)**
+Landroidx/core/**;
+HSPLandroidx/lifecycle/**->**(**)**
+Landroidx/lifecycle/**;
+HSPLandroidx/activity/**->**(**)**
+Landroidx/activity/**;
+HSPLandroidx/startup/**->**(**)**
+HSPLandroidx/profileinstaller/**->**(**)**
+# rede e corrotinas: usadas já na leitura do catálogo e nas imagens
+HSPLokhttp3/**->**(**)**
+Lokhttp3/**;
+HSPLokio/**->**(**)**
+Lokio/**;
+HSPLkotlinx/coroutines/**->**(**)**
+Lkotlinx/coroutines/**;
+HSPLkotlin/collections/**->**(**)**
+HSPLkotlin/text/**->**(**)**
+HSPLkotlin/sequences/**->**(**)**

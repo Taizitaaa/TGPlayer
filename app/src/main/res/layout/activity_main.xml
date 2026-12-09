@@ -211,21 +211,29 @@
             android:contentDescription="Perfil" android:padding="0dp" android:src="@drawable/ic_avatar" />
     </com.xtreamtv.home.GlassBlurLinearLayout>
 
-    <!-- Barra lateral só de ícones. Cada ícone abre a sua lista no painel ao lado. -->
-    <com.xtreamtv.home.GlassBlurLinearLayout
+    <!-- Barra lateral só de ícones: pílula flutuante (Dark Glassmorphism), centralizada na vertical.
+         Mesma largura/margem de antes (borda direita em 64dp), então o conteúdo não se desloca.
+         Cada ícone abre a sua lista no painel ao lado. -->
+    <LinearLayout
         android:id="@+id/sideMenu"
         android:layout_width="56dp"
-        android:layout_height="match_parent"
-        android:layout_gravity="start"
-        android:layout_margin="8dp"
+        android:layout_height="wrap_content"
+        android:layout_gravity="start|center_vertical"
+        android:layout_marginStart="8dp"
+        android:layout_marginTop="8dp"
+        android:layout_marginBottom="8dp"
         android:background="@drawable/bg_side_glass"
-        android:gravity="center"
+        android:elevation="14dp"
+        android:gravity="center_horizontal"
         android:orientation="vertical"
-        app:glassBlur="3"
-        app:glassRadius="28dp">
+        android:clipToOutline="true"
+        android:paddingBottom="8dp">
 
         <ImageButton android:id="@+id/btnSearch" style="@style/PbRailBtn"
             android:contentDescription="Buscar" android:src="@drawable/ic_search" />
+
+        <View style="@style/PbRailDivider" />
+
         <ImageButton android:id="@+id/btnHome" style="@style/PbRailBtn"
             android:contentDescription="Início" android:src="@drawable/ic_home" />
         <ImageButton android:id="@+id/tabSeries" style="@style/PbRailBtn"
@@ -234,9 +242,12 @@
             android:contentDescription="Canais" android:src="@drawable/ic_tv" />
         <ImageButton android:id="@+id/tabMovies" style="@style/PbRailBtn"
             android:contentDescription="Filmes" android:src="@drawable/ic_movie" />
+
+        <View style="@style/PbRailDivider" />
+
         <ImageButton android:id="@+id/btnSettings" style="@style/PbRailBtn"
             android:contentDescription="Configurações" android:src="@drawable/ic_settings" />
-    </com.xtreamtv.home.GlassBlurLinearLayout>
+    </LinearLayout>
 
     <!-- Painel grande do topo (Filmes e Séries): título, sinopse e elenco do item em foco -->
     <LinearLayout

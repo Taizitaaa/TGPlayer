@@ -19,6 +19,8 @@ class XtreamApp : Application(), SingletonImageLoader.Factory, Configuration.Pro
     override fun onCreate() {
         super.onCreate()
         com.xtreamtv.home.Tmdb.init(this)
+        // já na tela de perfil: lê a cópia da Home e o catálogo do disco, para a Home abrir pronta
+        com.xtreamtv.home.Warmup.start(this)
         // cache de imagens do Coil 2 (formato antigo): apaga uma vez, em segundo plano
         Thread { runCatching { cacheDir.resolve("img").takeIf { it.exists() }?.deleteRecursively() } }.start()
         // Se o app fechar sozinho, grava o motivo; a próxima abertura mostra o erro para ser corrigido.
