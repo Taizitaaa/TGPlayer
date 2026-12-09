@@ -18,6 +18,7 @@ import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.recyclerview.widget.SimpleItemAnimator
+import coil3.dispose
 import coil3.load
 import coil3.request.ImageRequest
 import coil3.request.SuccessResult
@@ -69,7 +70,9 @@ class HomeActivity : AppCompatActivity() {
         // sinopse e elenco: o que o item já traz agora; o resto chega do servidor/TMDB quando o foco assenta
         findViewById<TextView>(R.id.txtDesc).text = item.description.takeIf { !it.startsWith("Nota ") }.orEmpty()
         detailCast.bind(emptyList(), false)
-        showDetailImage(item.imageUrl)
+        // Filmes/Séries: o banner grande vem com as informações; até lá a área fica limpa (sem o pôster/card
+        // aparecendo antes). Canais ao vivo: o logo do canal entra na hora.
+        if (currentTab == 1 || currentTab == 2) clearDetailImage() else showDetailImage(item.imageUrl)
         // guia de programação (EPG) dos canais ao vivo
         epgJob?.cancel()
         infoJob?.cancel()
@@ -83,7 +86,11 @@ class HomeActivity : AppCompatActivity() {
             infoJob = lifecycleScope.launch {
                 kotlinx.coroutines.delay(350)            // passagem rápida pelos cards não dispara rede
                 Synopsis.request(repo, item) { info ->
-                    if (shownFocus !== item || info == null) return@request
+                    if (shownFocus !== item) return@request
+                    if (info == null) {                       // sem informações do servidor: aí sim usa o pôster
+                        showDetailImage(item.imageUrl)
+                        return@request
+                    }
                     findViewById<TextView>(R.id.txtGenres).text =
                         listOfNotNull(item.subtitle.takeIf { it.isNotBlank() }, Synopsis.meta(info).takeIf { it.isNotBlank() }).joinToString("  ·  ")
                     findViewById<TextView>(R.id.txtDesc).text =
@@ -205,6 +212,7 @@ class HomeActivity : AppCompatActivity() {
     private var heroItems: List<HomeItem> = emptyList()
     private var heroIndex = 0
     private val heroInfos = HashMap<String, VodInfo?>()
+    private val heroInfoDone = HashSet<String>()            // itens cujas informações já terminaram de chegar (com ou sem sucesso)
     private val heroTick = object : Runnable {
         override fun run() {
             if (currentTab == HOME && heroItems.size > 1) showHero((heroIndex + 1) % heroItems.size)
@@ -357,15 +365,24 @@ class HomeActivity : AppCompatActivity() {
                     else -> null
                 }
                 heroInfos[key] = info
-                if (info != null && heroItems.getOrNull(heroIndex)?.let(::heroKey) == key) {
-                    bindHero(item, info)
-                    scheduleTrailer()                       // as informações (e o trailer) chegaram com o foco já aqui
+                heroInfoDone.add(key)
+                if (heroItems.getOrNull(heroIndex)?.let(::heroKey) == key) {
+                    bindHero(item, info)                    // sem informações: bindHero cai no pôster
+                    if (info != null) scheduleTrailer()     // as informações (e o trailer) chegaram com o foco já aqui
                 }
             }
         } else scheduleTrailer()
     }
 
     private var detailImageUrl: String? = null
+
+    /** Limpa a imagem do painel (e cancela o pedido em andamento, para a anterior não aparecer atrasada). */
+    private fun clearDetailImage() {
+        val iv = findViewById<ImageView>(R.id.detailImage)
+        iv.dispose()
+        iv.setImageDrawable(null)
+        detailImageUrl = null
+    }
 
     /** Imagem do painel do topo (Filmes/Séries). Banner horizontal preenche a área; pôster vertical fica inteiro, à direita. */
     private fun showDetailImage(url: String?) {
@@ -424,9 +441,17 @@ class HomeActivity : AppCompatActivity() {
         findViewById<View>(R.id.heroTagPop).visibility = if (score >= POPULAR_SCORE) View.VISIBLE else View.GONE
         findViewById<TextView>(R.id.heroDesc).text =
             info?.plot?.takeIf { it.isNotBlank() } ?: item.description
-        val img = info?.backdrop?.takeIf { it.isNotBlank() } ?: item.imageUrl
         val iv = findViewById<ImageView>(R.id.heroImage)
         iv.scaleType = ImageView.ScaleType.MATRIX
+        // banner grande: se as informações ainda não chegaram, não mostra o pôster (card) no lugar; a imagem
+        // fica limpa e o banner entra com fade. Só cai no pôster se as informações chegaram sem banner.
+        val backdrop = info?.backdrop?.takeIf { it.isNotBlank() }
+        val img = backdrop ?: if (info != null || heroKey(item) in heroInfoDone) item.imageUrl else null
+        if (img == null) {
+            iv.dispose()
+            iv.setImageDrawable(null)
+            return
+        }
         iv.load(img) {
             crossfade(350)
             listener(object : ImageRequest.Listener {
@@ -578,9 +603,11 @@ class HomeActivity : AppCompatActivity() {
         val scroll = if (onScreen) rowsList.layoutManager?.onSaveInstanceState() else null
         val hadFocus = currentFocus?.let { isInside(it, rowsList) } == true
         homeShown = rows
-        // Início: "Continuar assistindo" + sugestões em grade de 5 colunas (cards 2:3)
-        val grid = HomeGridAdapter(rows, ::onItemFocused, ::onItemClicked)
-        setRowsGrid(HomeGridAdapter.COLUMNS, grid.spanLookup)
+        // Início: "Continuar assistindo" + sugestões em grade com as MESMAS colunas de Filmes e Séries
+        // (5 ou 6, conforme a largura da tela), para os cards terem o mesmo tamanho nas três abas
+        val cols = catalogColumns()
+        val grid = HomeGridAdapter(rows, ::onItemFocused, ::onItemClicked, cols, perSection = cols * 2)
+        setRowsGrid(cols, grid.spanLookup)
         homeAdapter = grid.also {
             rowsAdapter = it
             rowsList.adapter = it

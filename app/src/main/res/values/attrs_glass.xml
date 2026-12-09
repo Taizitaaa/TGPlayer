@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <declare-styleable name="GlassBlur">
+        <!-- raio dos cantos do vidro -->
+        <attr name="glassRadius" format="dimension" />
+        <!-- quanto desfocar (em px da miniatura; 2 a 6 é um bom intervalo) -->
+        <attr name="glassBlur" format="integer" />
+    </declare-styleable>
+</resources>

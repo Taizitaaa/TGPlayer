@@ -86,7 +86,7 @@
             android:id="@+id/videoBox"
             android:layout_width="match_parent"
             android:layout_height="0dp"
-            android:layout_gravity="center_horizontal"
+            android:layout_gravity="end"
             android:layout_weight="1.55"
             android:background="@drawable/bg_live_video"
             android:clickable="true"
