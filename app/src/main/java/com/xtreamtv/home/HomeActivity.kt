@@ -64,6 +64,7 @@ class HomeActivity : AppCompatActivity() {
         val item = pendingFocus ?: return@Runnable
         if (item === shownFocus) return@Runnable
         shownFocus = item
+        setAmbient(item.imageUrl)             // o fundo muda a cada card em foco, em todas as abas
         findViewById<TextView>(R.id.txtGenres).text = item.subtitle
         findViewById<TextView>(R.id.txtTitle).text = item.title
         // sinopse e elenco: o que o item já traz agora; o resto chega do servidor/TMDB quando o foco assenta
@@ -107,10 +108,10 @@ class HomeActivity : AppCompatActivity() {
 
         // fundo como no rivo.st: a imagem do item em foco, bem desfocada e escurecida, atrás da tela toda
         findViewById<ImageView>(R.id.backdrop).also { bg ->
-            val sat = android.graphics.ColorMatrix().apply { setSaturation(1.5f) }
+            val sat = android.graphics.ColorMatrix().apply { setSaturation(1.7f) }
             bg.colorFilter = android.graphics.ColorMatrixColorFilter(sat)
             if (android.os.Build.VERSION.SDK_INT >= 31 && !Perf.lowRam(this)) {
-                bg.setRenderEffect(android.graphics.RenderEffect.createBlurEffect(60f, 60f, android.graphics.Shader.TileMode.CLAMP))
+                bg.setRenderEffect(android.graphics.RenderEffect.createBlurEffect(80f, 80f, android.graphics.Shader.TileMode.CLAMP))
             }
         }
 

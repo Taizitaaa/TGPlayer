@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Destaque: a borda esquerda da imagem se dissolve no fundo desfocado -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android">
-    <gradient android:angle="0" android:startColor="#C0141414" android:centerColor="#80141414"
-        android:endColor="#00141414" android:centerX="0.45" />
+    <gradient android:angle="0" android:startColor="#C01E2329" android:centerColor="#801E2329"
+        android:endColor="#001E2329" android:centerX="0.45" />
 </shape>

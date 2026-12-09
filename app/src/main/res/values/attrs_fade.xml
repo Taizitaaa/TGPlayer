@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <declare-styleable name="FadeFrame">
+        <!-- quanto da borda esquerda / de cima / de baixo se dissolve (transparente na ponta) -->
+        <attr name="fadeLeft" format="dimension" />
+        <attr name="fadeTop" format="dimension" />
+        <attr name="fadeBottom" format="dimension" />
+    </declare-styleable>
+</resources>

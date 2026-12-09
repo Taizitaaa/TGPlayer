@@ -10,7 +10,7 @@
         android:id="@+id/backdrop"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:alpha="0.6"
+        android:alpha="0.9"
         android:importantForAccessibility="no"
         android:scaleType="centerCrop" />
 
@@ -28,10 +28,13 @@
             android:layout_height="match_parent"
             android:layout_weight="1">
 
-            <FrameLayout
+            <com.xtreamtv.home.FadeFrameLayout
                 android:id="@+id/heroMedia"
                 android:layout_width="match_parent"
-                android:layout_height="match_parent">
+                android:layout_height="match_parent"
+                app:fadeBottom="190dp"
+                app:fadeLeft="520dp"
+                app:fadeTop="56dp">
 
                 <ImageView
                     android:id="@+id/heroImage"
@@ -42,22 +45,7 @@
 
                 <!-- o trailer (WebView) é criado por código e entra aqui, entre a imagem e os degradês -->
 
-                <View
-                    android:layout_width="560dp"
-                    android:layout_height="match_parent"
-                    android:background="@drawable/bg_hero_fade" />
-
-                <View
-                    android:layout_width="match_parent"
-                    android:layout_height="170dp"
-                    android:layout_gravity="bottom"
-                    android:background="@drawable/bg_hero_bottom" />
-
-                <View
-                    android:layout_width="match_parent"
-                    android:layout_height="72dp"
-                    android:background="@drawable/bg_hero_top" />
-            </FrameLayout>
+            </com.xtreamtv.home.FadeFrameLayout>
 
             <LinearLayout
                 android:layout_width="472dp"
@@ -88,7 +76,7 @@
                         android:textColor="@color/pb_accent" android:textSize="11sp" android:textStyle="bold" />
                 </LinearLayout>
 
-                <TextView android:id="@+id/heroTitle" android:layout_width="match_parent"
+                <TextView android:id="@+id/heroTitle" android:shadowColor="#B3000000" android:shadowRadius="10" android:shadowDx="0" android:shadowDy="1" android:layout_width="match_parent"
                     android:layout_height="wrap_content" android:layout_marginTop="6dp"
                     android:ellipsize="end" android:maxLines="2"
                     android:textColor="@color/pb_ink" android:textSize="28sp" android:textStyle="bold" />
@@ -102,13 +90,13 @@
                         android:background="@drawable/bg_age" android:paddingStart="5dp"
                         android:paddingEnd="5dp" android:textColor="@color/pb_ink"
                         android:textSize="10sp" android:textStyle="bold" android:visibility="gone" />
-                    <TextView android:id="@+id/heroMeta" android:layout_width="0dp"
+                    <TextView android:id="@+id/heroMeta" android:shadowColor="#B3000000" android:shadowRadius="10" android:shadowDx="0" android:shadowDy="1" android:layout_width="0dp"
                         android:layout_height="wrap_content" android:layout_weight="1"
                         android:ellipsize="end" android:maxLines="1"
                         android:textColor="#D0D0D0" android:textSize="12sp" />
                 </LinearLayout>
 
-                <TextView android:id="@+id/heroDesc" android:layout_width="match_parent"
+                <TextView android:id="@+id/heroDesc" android:shadowColor="#B3000000" android:shadowRadius="10" android:shadowDx="0" android:shadowDy="1" android:layout_width="match_parent"
                     android:layout_height="wrap_content" android:layout_marginTop="8dp"
                     android:ellipsize="end" android:lineSpacingMultiplier="1.15" android:maxLines="3"
                     android:textColor="#B3B3B3" android:textSize="12sp" />
@@ -141,11 +129,14 @@
     </LinearLayout>
 
     <!-- Imagem do item em foco (Filmes e Séries): ocupa o lado direito do painel do topo e se dissolve no fundo -->
-    <FrameLayout
+    <com.xtreamtv.home.FadeFrameLayout
         android:id="@+id/detailMedia"
         android:layout_width="match_parent"
         android:layout_height="310dp"
         android:layout_gravity="top|start"
+        app:fadeBottom="170dp"
+        app:fadeLeft="560dp"
+        app:fadeTop="56dp"
         android:visibility="gone">
 
         <ImageView
@@ -155,13 +146,7 @@
             android:importantForAccessibility="no"
             android:scaleType="matrix" />
 
-        <View android:layout_width="620dp" android:layout_height="match_parent"
-            android:background="@drawable/bg_hero_fade" />
-        <View android:layout_width="match_parent" android:layout_height="140dp"
-            android:layout_gravity="bottom" android:background="@drawable/bg_hero_bottom" />
-        <View android:layout_width="match_parent" android:layout_height="72dp"
-            android:background="@drawable/bg_hero_top" />
-    </FrameLayout>
+    </com.xtreamtv.home.FadeFrameLayout>
 
     <!-- Barra de navegação: pílula flutuante no topo, vidro fosco estilo Apple TV (desfoque real do que está atrás).
          Mesmos ícones de antes + o botão de perfil no fim. Cada ícone abre a sua lista. -->
@@ -218,16 +203,16 @@
         android:layout_marginEnd="24dp"
         android:orientation="vertical">
 
-        <TextView android:id="@+id/txtGenres" android:layout_width="wrap_content"
+        <TextView android:id="@+id/txtGenres" android:shadowColor="#B3000000" android:shadowRadius="10" android:shadowDx="0" android:shadowDy="1" android:layout_width="wrap_content"
             android:layout_height="wrap_content" android:ellipsize="end" android:maxLines="1"
             android:textColor="#B3B3B3" android:textSize="12sp" />
 
-        <TextView android:id="@+id/txtTitle" android:layout_width="match_parent"
+        <TextView android:id="@+id/txtTitle" android:shadowColor="#B3000000" android:shadowRadius="10" android:shadowDx="0" android:shadowDy="1" android:layout_width="match_parent"
             android:layout_height="wrap_content" android:layout_marginTop="4dp"
             android:ellipsize="end" android:maxLines="1"
             android:textColor="@color/pb_ink" android:textSize="26sp" android:textStyle="bold" />
 
-        <TextView android:id="@+id/txtDesc" android:layout_width="wrap_content"
+        <TextView android:id="@+id/txtDesc" android:shadowColor="#B3000000" android:shadowRadius="10" android:shadowDx="0" android:shadowDy="1" android:layout_width="wrap_content"
             android:layout_height="wrap_content" android:layout_marginTop="6dp"
             android:ellipsize="end" android:lineSpacingMultiplier="1.15" android:maxLines="3"
             android:maxWidth="640dp"
