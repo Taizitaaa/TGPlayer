@@ -105,8 +105,14 @@ class HomeActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
 
-        // o fundo não mostra mais a imagem do item em foco: fica o fundo liso do tema
-        findViewById<ImageView>(R.id.backdrop).visibility = View.GONE
+        // fundo como no rivo.st: a imagem do item em foco, bem desfocada e escurecida, atrás da tela toda
+        findViewById<ImageView>(R.id.backdrop).also { bg ->
+            val sat = android.graphics.ColorMatrix().apply { setSaturation(1.5f) }
+            bg.colorFilter = android.graphics.ColorMatrixColorFilter(sat)
+            if (android.os.Build.VERSION.SDK_INT >= 31 && !Perf.lowRam(this)) {
+                bg.setRenderEffect(android.graphics.RenderEffect.createBlurEffect(60f, 60f, android.graphics.Shader.TileMode.CLAMP))
+            }
+        }
 
         store = SourceStore(this)
         history = WatchHistory(this)
@@ -380,6 +386,17 @@ class HomeActivity : AppCompatActivity() {
     }
 
     private var detailImageUrl: String? = null
+    private var ambientUrl: String? = null
+
+    /** Fundo desfocado da tela: a imagem vem pequena (96x54), o que já borra; em TVs com Android 12+ ainda leva blur de GPU. */
+    private fun setAmbient(url: String?) {
+        if (url.isNullOrBlank() || url == ambientUrl) return
+        ambientUrl = url
+        findViewById<ImageView>(R.id.backdrop).load(url) {
+            size(96, 54)
+            crossfade(600)
+        }
+    }
 
     /** Limpa a imagem do painel (e cancela o pedido em andamento, para a anterior não aparecer atrasada). */
     private fun clearDetailImage() {
@@ -393,6 +410,7 @@ class HomeActivity : AppCompatActivity() {
     private fun showDetailImage(url: String?) {
         val iv = findViewById<ImageView>(R.id.detailImage)
         if (url.isNullOrBlank()) { detailImageUrl = null; iv.setImageDrawable(null); return }
+        setAmbient(url)
         if (url == detailImageUrl) return
         detailImageUrl = url
         iv.load(url) {
@@ -458,6 +476,7 @@ class HomeActivity : AppCompatActivity() {
             iv.setImageDrawable(null)
             return
         }
+        setAmbient(img)
         iv.load(img) {
             crossfade(700)
             listener(object : ImageRequest.Listener {
@@ -804,7 +823,7 @@ class HomeActivity : AppCompatActivity() {
     /** Onde começam as fileiras/grade: abaixo do destaque (Início) ou do painel de sinopse e elenco. */
     private fun applyContentTop() {
         val d = resources.displayMetrics.density
-        val top = if (currentTab == HOME) 290 else if (prefs.showCast) 250 else 192
+        val top = if (currentTab == HOME) 306 else if (prefs.showCast) 262 else 204
         (rowsList.layoutParams as FrameLayout.LayoutParams).topMargin = (top * d).toInt()
         (gridList.layoutParams as FrameLayout.LayoutParams).topMargin = ((top - 20) * d).toInt()
         rowsList.requestLayout(); gridList.requestLayout()

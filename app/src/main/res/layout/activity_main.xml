@@ -10,20 +10,15 @@
         android:id="@+id/backdrop"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:alpha="0.8"
+        android:alpha="0.6"
         android:importantForAccessibility="no"
         android:scaleType="centerCrop" />
-
-    <View android:layout_width="match_parent" android:layout_height="match_parent"
-        android:background="@drawable/bg_hero_scrim_h" />
-    <View android:layout_width="match_parent" android:layout_height="match_parent"
-        android:background="@drawable/bg_hero_scrim_v" />
 
     <!-- Início: destaque de ponta a ponta, a imagem se dissolve no fundo (esquerda, topo e base) -->
     <LinearLayout
         android:id="@+id/heroBox"
         android:layout_width="match_parent"
-        android:layout_height="300dp"
+        android:layout_height="340dp"
         android:orientation="horizontal"
         android:visibility="gone">
 
@@ -31,14 +26,12 @@
             android:id="@+id/heroMain"
             android:layout_width="0dp"
             android:layout_height="match_parent"
-            android:layout_weight="1"
-            android:background="@color/pb_bg">
+            android:layout_weight="1">
 
             <FrameLayout
                 android:id="@+id/heroMedia"
                 android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:layout_marginStart="280dp">
+                android:layout_height="match_parent">
 
                 <ImageView
                     android:id="@+id/heroImage"
@@ -50,13 +43,13 @@
                 <!-- o trailer (WebView) é criado por código e entra aqui, entre a imagem e os degradês -->
 
                 <View
-                    android:layout_width="340dp"
+                    android:layout_width="560dp"
                     android:layout_height="match_parent"
                     android:background="@drawable/bg_hero_fade" />
 
                 <View
                     android:layout_width="match_parent"
-                    android:layout_height="140dp"
+                    android:layout_height="170dp"
                     android:layout_gravity="bottom"
                     android:background="@drawable/bg_hero_bottom" />
 
@@ -151,9 +144,8 @@
     <FrameLayout
         android:id="@+id/detailMedia"
         android:layout_width="match_parent"
-        android:layout_height="250dp"
+        android:layout_height="310dp"
         android:layout_gravity="top|start"
-        android:layout_marginStart="300dp"
         android:visibility="gone">
 
         <ImageView
@@ -163,9 +155,9 @@
             android:importantForAccessibility="no"
             android:scaleType="matrix" />
 
-        <View android:layout_width="360dp" android:layout_height="match_parent"
+        <View android:layout_width="620dp" android:layout_height="match_parent"
             android:background="@drawable/bg_hero_fade" />
-        <View android:layout_width="match_parent" android:layout_height="110dp"
+        <View android:layout_width="match_parent" android:layout_height="140dp"
             android:layout_gravity="bottom" android:background="@drawable/bg_hero_bottom" />
         <View android:layout_width="match_parent" android:layout_height="72dp"
             android:background="@drawable/bg_hero_top" />

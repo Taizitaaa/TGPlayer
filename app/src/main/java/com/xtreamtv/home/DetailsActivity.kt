@@ -21,6 +21,8 @@ import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import coil3.load
+import coil3.request.ImageRequest
+import coil3.request.SuccessResult
 import coil3.request.crossfade
 import coil3.request.placeholder
 import coil3.request.error
@@ -68,10 +70,7 @@ class DetailsActivity : AppCompatActivity() {
         findViewById<TextView>(R.id.txtPlot).text = item.description.ifBlank { "Sem sinopse disponível." }
         setGenre(item.subtitle)
         findViewById<TextView>(R.id.txtMeta).text = if (item.isSeries) "Série" else "Filme"
-        findViewById<ImageView>(R.id.backdrop).also { bd ->
-            bd.load(item.imageUrl) { crossfade(700) }
-            BackdropFx.start(bd, durationMs = 18_000L, restart = false)
-        }
+        findViewById<ImageView>(R.id.backdrop).also { bd -> loadBackdrop(bd, item.imageUrl) }
 
         episodeList = findViewById(R.id.episodeList)
         episodeList.layoutManager = LinearLayoutManager(this, RecyclerView.HORIZONTAL, false)
@@ -146,11 +145,43 @@ class DetailsActivity : AppCompatActivity() {
         }
         if (info.backdrop.isNotBlank()) {
             backdropUrl = info.backdrop
-            findViewById<ImageView>(R.id.backdrop).also { bd ->
-                bd.load(info.backdrop) { crossfade(700) }
-                BackdropFx.start(bd, durationMs = 18_000L, restart = false)   // o zoom continua, sem voltar ao início
-            }
+            findViewById<ImageView>(R.id.backdrop).also { bd -> loadBackdrop(bd, info.backdrop) }
             episodeList.adapter?.notifyDataSetChanged()      // miniaturas sem imagem passam a usar a capa horizontal
+        }
+    }
+
+    /**
+     * Banner (horizontal): preenche a tela toda, cortando mais embaixo que em cima, com zoom lento.
+     * Pôster (vertical, quando o banner ainda não chegou): fica com a altura toda, encostado na direita,
+     * em vez de ampliar o meio do pôster até ficar borrado.
+     */
+    private fun loadBackdrop(bd: ImageView, url: String?) {
+        if (url.isNullOrBlank()) return
+        bd.scaleType = ImageView.ScaleType.MATRIX
+        bd.load(url) {
+            crossfade(700)
+            listener(object : ImageRequest.Listener {
+                override fun onSuccess(request: ImageRequest, result: SuccessResult) {
+                    val dw = result.image.width.toFloat(); val dh = result.image.height.toFloat()
+                    bd.post {
+                        val vw = bd.width.toFloat(); val vh = bd.height.toFloat()
+                        if (vw <= 0f || vh <= 0f || dw <= 0f || dh <= 0f) return@post
+                        val m = android.graphics.Matrix()
+                        if (dw >= dh) {
+                            val s = maxOf(vw / dw, vh / dh)
+                            m.setScale(s, s)
+                            m.postTranslate((vw - dw * s) / 2f, (vh - dh * s) * 0.2f)
+                        } else {
+                            val s = vh / dh
+                            m.setScale(s, s)
+                            m.postTranslate(vw - dw * s - 24f * bd.resources.displayMetrics.density, 0f)
+                        }
+                        bd.imageMatrix = m
+                        if (dw >= dh) BackdropFx.start(bd, durationMs = 18_000L, restart = false)
+                        else BackdropFx.stop(bd)
+                    }
+                }
+            })
         }
     }
 
@@ -231,7 +262,10 @@ class DetailsActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        BackdropFx.start(findViewById(R.id.backdrop), durationMs = 18_000L)
+        findViewById<ImageView>(R.id.backdrop).let { bd ->
+            val d = bd.drawable
+            if (d != null && d.intrinsicWidth >= d.intrinsicHeight) BackdropFx.start(bd, durationMs = 18_000L)
+        }
         // voltou do player: atualiza as barras de progresso e o botão "Continuar assistindo"
         episodeList.adapter?.notifyDataSetChanged()
         if (item.isSeries && byseason.isNotEmpty()) {
