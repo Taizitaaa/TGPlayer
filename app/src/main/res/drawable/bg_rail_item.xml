@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Item da barra: círculo. Foco = branco cheio (ícone escuro); aba atual = círculo suave (ícone branco) -->
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:state_focused="true"><shape><solid android:color="#40FFFFFF" /><corners android:radius="14dp" /></shape></item>
-    <item android:state_activated="true"><shape><solid android:color="#26FFFFFF" /><corners android:radius="14dp" /></shape></item>
-    <item><shape><solid android:color="#00000000" /></shape></item>
+    <item android:state_focused="true"><shape android:shape="oval"><solid android:color="#F2FFFFFF" /></shape></item>
+    <item android:state_activated="true"><shape android:shape="oval"><solid android:color="#3DFFFFFF" /></shape></item>
+    <item><shape android:shape="oval"><solid android:color="#00000000" /></shape></item>
 </selector>

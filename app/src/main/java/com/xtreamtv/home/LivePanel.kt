@@ -66,12 +66,19 @@ class LivePanel(private val activity: AppCompatActivity, private val root: View)
         list.itemAnimator = null
         val box = root.findViewById<View>(R.id.videoBox)
         box.setOnClickListener { openFullscreen() }
-        // o quadro tem sempre a proporção 16:9 da imagem: ela o preenche inteiro, sem faixas pretas
+        // o quadro tem sempre a proporção 16:9 da imagem: ela o preenche inteiro, sem faixas pretas.
+        // A coluna da direita (vídeo + informações + programação) tem a largura do vídeo; o resto da tela
+        // fica para a lista de canais e as categorias, então não sobra espaço vazio ao lado do vídeo.
         box.addOnLayoutChangeListener { v, _, top, _, bottom, _, _, _, _ ->
             val h = bottom - top
-            val parentW = (v.parent as? View)?.width ?: return@addOnLayoutChangeListener
-            val w = minOf((h * 16f / 9f).toInt(), parentW)
-            if (h > 0 && w > 0 && kotlin.math.abs(v.layoutParams.width - w) > 2) {
+            val col = v.parent as? View ?: return@addOnLayoutChangeListener
+            val body = col.parent as? View ?: return@addOnLayoutChangeListener
+            if (h <= 0 || body.width <= 0) return@addOnLayoutChangeListener
+            val w = minOf((h * 16f / 9f).toInt(), (body.width * 0.62f).toInt())
+            if (w > 0 && kotlin.math.abs(col.layoutParams.width - w) > 2) {
+                col.layoutParams = col.layoutParams.apply { width = w }
+            }
+            if (w > 0 && kotlin.math.abs(v.layoutParams.width - w) > 2) {
                 v.layoutParams = v.layoutParams.apply { width = w }
             }
         }

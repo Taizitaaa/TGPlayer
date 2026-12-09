@@ -68,7 +68,7 @@ class GlassBlurLinearLayout @JvmOverloads constructor(
         setWillNotDraw(false)
         outlineProvider = object : ViewOutlineProvider() {
             override fun getOutline(view: View, outline: Outline) {
-                outline.setRoundRect(0, 0, view.width, view.height, cornerPx)
+                outline.setRoundRect(0, 0, view.width, view.height, minOf(cornerPx, minOf(view.width, view.height) / 2f))
             }
         }
         clipToOutline = true

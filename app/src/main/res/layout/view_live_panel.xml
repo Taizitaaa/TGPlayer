@@ -10,28 +10,24 @@
     android:paddingEnd="12dp"
     android:paddingBottom="12dp">
 
-    <!-- Categorias: desliza para os lados; ao passar o foco a lista de canais muda -->
-    <androidx.recyclerview.widget.RecyclerView
-        android:id="@+id/catStrip"
-        android:layout_width="match_parent"
-        android:layout_height="46dp"
-        android:clipToPadding="false"
-        android:paddingStart="2dp"
-        android:paddingTop="3dp"
-        android:paddingEnd="2dp"
-        android:paddingBottom="3dp" />
-
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="0dp"
-        android:layout_marginTop="6dp"
         android:layout_weight="1"
         android:orientation="horizontal">
 
+    <!-- Coluna da esquerda: lista de canais (ocupa todo o espaço que sobra ao lado do vídeo) + categorias embaixo -->
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="1"
+        android:orientation="vertical">
+
     <!-- Lista de canais -->
     <LinearLayout
-        android:layout_width="300dp"
-        android:layout_height="match_parent"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
         android:background="@drawable/bg_cat_panel"
         android:orientation="vertical">
 
@@ -74,12 +70,25 @@
             android:paddingBottom="8dp" />
     </LinearLayout>
 
-    <!-- Vídeo + informações + programação -->
+        <!-- Categorias: desliza para os lados; ao passar o foco a lista de canais muda -->
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/catStrip"
+            android:layout_width="match_parent"
+            android:layout_height="46dp"
+            android:layout_marginTop="8dp"
+            android:clipToPadding="false"
+            android:paddingStart="2dp"
+            android:paddingTop="3dp"
+            android:paddingEnd="2dp"
+            android:paddingBottom="3dp" />
+    </LinearLayout>
+
+    <!-- Vídeo + informações + programação (a largura vem do vídeo 16:9: ver LivePanel) -->
     <LinearLayout
-        android:layout_width="0dp"
+        android:id="@+id/rightCol"
+        android:layout_width="360dp"
         android:layout_height="match_parent"
         android:layout_marginStart="12dp"
-        android:layout_weight="1"
         android:orientation="vertical">
 
         <FrameLayout

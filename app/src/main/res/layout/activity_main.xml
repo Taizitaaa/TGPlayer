@@ -186,7 +186,7 @@
         android:paddingEnd="4dp"
         android:paddingBottom="3dp"
         app:glassBlur="3"
-        app:glassRadius="22dp">
+        app:glassRadius="40dp">
 
         <TextView
             android:layout_width="wrap_content"
@@ -222,7 +222,7 @@
         android:gravity="center"
         android:orientation="vertical"
         app:glassBlur="3"
-        app:glassRadius="24dp">
+        app:glassRadius="28dp">
 
         <ImageButton android:id="@+id/btnSearch" style="@style/PbRailBtn"
             android:contentDescription="Buscar" android:src="@drawable/ic_search" />

@@ -212,6 +212,7 @@ class HomeActivity : AppCompatActivity() {
     private var heroItems: List<HomeItem> = emptyList()
     private var heroIndex = 0
     private val heroInfos = HashMap<String, VodInfo?>()
+    private val heroBackdrops = LinkedHashMap<String, String>()   // banners já conhecidos (também em disco): destaque instantâneo ao abrir
     private val heroInfoDone = HashSet<String>()            // itens cujas informações já terminaram de chegar (com ou sem sucesso)
     private val heroTick = object : Runnable {
         override fun run() {
@@ -366,6 +367,14 @@ class HomeActivity : AppCompatActivity() {
                 }
                 heroInfos[key] = info
                 heroInfoDone.add(key)
+                val bd = info?.backdrop?.takeIf { it.isNotBlank() }
+                val cfgNow = loadedCfg
+                if (bd != null && cfgNow != null && heroBackdrops[key] != bd) {
+                    heroBackdrops.remove(key); heroBackdrops[key] = bd
+                    while (heroBackdrops.size > 60) heroBackdrops.remove(heroBackdrops.keys.first())
+                    val copy = LinkedHashMap(heroBackdrops); val prof = loadedProfile
+                    lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) { HomeSnapshot.saveBackdrops(this@HomeActivity, cfgNow, prof, copy) }
+                }
                 if (heroItems.getOrNull(heroIndex)?.let(::heroKey) == key) {
                     bindHero(item, info)                    // sem informações: bindHero cai no pôster
                     if (info != null) scheduleTrailer()     // as informações (e o trailer) chegaram com o foco já aqui
@@ -445,7 +454,7 @@ class HomeActivity : AppCompatActivity() {
         iv.scaleType = ImageView.ScaleType.MATRIX
         // banner grande: se as informações ainda não chegaram, não mostra o pôster (card) no lugar; a imagem
         // fica limpa e o banner entra com fade. Só cai no pôster se as informações chegaram sem banner.
-        val backdrop = info?.backdrop?.takeIf { it.isNotBlank() }
+        val backdrop = info?.backdrop?.takeIf { it.isNotBlank() } ?: heroBackdrops[heroKey(item)]
         val img = backdrop ?: if (info != null || heroKey(item) in heroInfoDone) item.imageUrl else null
         if (img == null) {
             iv.dispose()
@@ -483,6 +492,7 @@ class HomeActivity : AppCompatActivity() {
         val r = repo ?: return
         val cfg = loadedCfg ?: return
         val profile = loadedProfile
+        if (heroBackdrops.isEmpty()) heroBackdrops.putAll(HomeSnapshot.loadBackdrops(this, cfg, profile))
         var snapshotShown = false
         if (!r.isCached(1) || !r.isCached(2)) {
             // catálogo ainda não está em memória: mostra a cópia da última vez na hora e segue carregando
@@ -564,8 +574,21 @@ class HomeActivity : AppCompatActivity() {
 
     private fun applyHome(rows: List<HomeRow>, hero: List<HomeItem>) {
         showHomeRows(rows)
-        setHero(hero)
-        fadeIn(heroBox)
+        val same = heroBox.visibility == View.VISIBLE && heroItems.isNotEmpty() &&
+            heroItems.map(::heroKey) == hero.map(::heroKey)
+        if (!same) { setHero(hero); fadeIn(heroBox) }      // mesmo destaque da cópia: não reinicia nem pisca
+    }
+
+    /** Mesmas fileiras e mesmos itens visíveis? Evita refazer a tela quando o catálogo completo só confirma a cópia. */
+    private fun sameOnScreen(a: List<HomeRow>, b: List<HomeRow>, perSection: Int): Boolean {
+        if (a.size != b.size) return false
+        for (k in a.indices) {
+            val x = a[k]; val y = b[k]
+            if (x.title != y.title || x.highlight != y.highlight || x.style != y.style) return false
+            val n = if (x.style == RowStyle.CARD) Int.MAX_VALUE else perSection
+            if (x.items.take(n).map { it.id + it.isSeries } != y.items.take(n).map { it.id + it.isSeries }) return false
+        }
+        return true
     }
 
     private var homeAdapter: HomeGridAdapter? = null
@@ -599,7 +622,10 @@ class HomeActivity : AppCompatActivity() {
         catList.adapter = null
         gridList.visibility = View.GONE
         val onScreen = homeAdapter != null && rowsList.adapter === homeAdapter
-        if (onScreen && rows == homeShown && rowsList.visibility == View.VISIBLE) return      // nada mudou
+        if (onScreen && rowsList.visibility == View.VISIBLE && sameOnScreen(rows, homeShown, catalogColumns() * 2)) {
+            homeShown = rows
+            return                                                                          // nada mudou na tela
+        }
         val scroll = if (onScreen) rowsList.layoutManager?.onSaveInstanceState() else null
         val hadFocus = currentFocus?.let { isInside(it, rowsList) } == true
         homeShown = rows
@@ -738,6 +764,7 @@ class HomeActivity : AppCompatActivity() {
         }
         if (cfg != loadedCfg) {            // primeira vez, lista ou perfil trocados
             loadedCfg = cfg
+            heroBackdrops.clear(); heroInfos.clear(); heroInfoDone.clear()
             lifecycleScope.launch(kotlinx.coroutines.Dispatchers.Default) { CatalogRefreshWorker.schedule(this@HomeActivity) }
             repo = ContentRepository(applicationContext, cfg)
             watchProgress(repo!!)

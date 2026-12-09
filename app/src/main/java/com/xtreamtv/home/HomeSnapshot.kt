@@ -53,6 +53,31 @@ object HomeSnapshot {
         if (hero.isEmpty()) null else Data(rows, hero)
     }.getOrNull()
 
+    // ---- banners do destaque: guardados à parte, para o destaque aparecer na hora ao abrir (sem esperar a rede) ----
+    private fun bdFile(ctx: Context, cfg: SourceConfig, profile: String?) =
+        File(ctx.filesDir, "home_bd_" + cfg.stableKey() + "_" + (profile ?: "x") + ".json")
+
+    fun saveBackdrops(ctx: Context, cfg: SourceConfig, profile: String?, map: Map<String, String>) {
+        if (cfg.type != SourceType.XTREAM) return
+        runCatching {
+            val o = JSONObject()
+            map.forEach { (k, v) -> o.put(k, v) }
+            val f = bdFile(ctx, cfg, profile)
+            val tmp = File(f.path + ".tmp")
+            tmp.writeText(o.toString())
+            if (!tmp.renameTo(f)) { f.delete(); tmp.renameTo(f) }
+        }
+    }
+
+    fun loadBackdrops(ctx: Context, cfg: SourceConfig, profile: String?): Map<String, String> = runCatching {
+        val f = bdFile(ctx, cfg, profile)
+        if (!f.isFile) return emptyMap()
+        val o = JSONObject(f.readText())
+        val out = LinkedHashMap<String, String>()
+        o.keys().forEach { k -> o.optString(k).takeIf { it.isNotBlank() }?.let { out[k] = it } }
+        out
+    }.getOrDefault(emptyMap())
+
     private fun item(it: HomeItem): JSONObject? {
         val o = JSONObject().put("id", it.id).put("n", it.title).put("s", it.subtitle)
             .put("m", it.imageUrl ?: "").put("d", it.description).put("v", it.isSeries).put("a", it.added)
