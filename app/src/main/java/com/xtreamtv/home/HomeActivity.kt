@@ -50,7 +50,7 @@ class HomeActivity : AppCompatActivity() {
     private var loadedProfile: String? = null
     private var currentTab = -1   // 0 Ao Vivo, 1 Filmes, 2 Séries, 3 Início (destaque + fileiras)
     private lateinit var live: LivePanel
-    private lateinit var rowsAdapter: RowsAdapter
+    private lateinit var rowsAdapter: RecyclerView.Adapter<*>
     private lateinit var gridAdapter: PosterAdapter
     private val uiHandler = Handler(Looper.getMainLooper())
     private var epgJob: kotlinx.coroutines.Job? = null
@@ -121,13 +121,14 @@ class HomeActivity : AppCompatActivity() {
         (catList.itemAnimator as? SimpleItemAnimator)?.supportsChangeAnimations = false
 
         gridList = findViewById(R.id.gridList)
-        gridList.layoutManager = GridLayoutManager(this, 6)
+        val catCols = catalogColumns()
+        gridList.layoutManager = GridLayoutManager(this, catCols)
         gridList.setHasFixedSize(true)
         gridList.setItemViewCacheSize(12)
         gridList.recycledViewPool.setMaxRecycledViews(0, 36)
-        gridAdapter = PosterAdapter(RowStyle.POSTER, ::onItemFocused, ::onItemClicked)
+        gridAdapter = PosterAdapter(RowStyle.POSTER, ::onItemFocused, ::onItemClicked, spanCount = catCols)
         gridList.adapter = gridAdapter
-        val gap = (22 * resources.displayMetrics.density).toInt()
+        val gap = (4 * resources.displayMetrics.density).toInt()   // o espaço vertical do card já vem da margem dele
         gridList.addItemDecoration(object : RecyclerView.ItemDecoration() {
             override fun getItemOffsets(outRect: Rect, view: View, parent: RecyclerView, state: RecyclerView.State) {
                 outRect.bottom = gap
@@ -542,10 +543,31 @@ class HomeActivity : AppCompatActivity() {
         fadeIn(heroBox)
     }
 
-    private var homeAdapter: RowsAdapter? = null
+    private var homeAdapter: HomeGridAdapter? = null
     private var homeShown: List<HomeRow> = emptyList()
 
     /** Fileiras do Início. Voltar de um filme não pode jogar a pessoa de volta para o começo. */
+    /** Filmes e Séries: 5 colunas, ou 6 quando a tela é larga o bastante (cards de ~140dp ou mais). */
+    private fun catalogColumns(): Int {
+        val d = resources.displayMetrics
+        val usableDp = d.widthPixels / d.density - 76f - 32f      // menos o menu lateral e as margens
+        return (usableDp / 140f).toInt().coerceIn(5, 6)
+    }
+
+    /** Põe o rowsList em modo grade com [cols] colunas (ou volta ao modo lista se [cols] = 0). */
+    private fun setRowsGrid(cols: Int, lookup: GridLayoutManager.SpanSizeLookup? = null) {
+        val pad = if (cols > 0) (16 * resources.displayMetrics.density).toInt() else 0
+        val lm = rowsList.layoutManager
+        if (cols == 0) {
+            if (lm == null || lm is GridLayoutManager) rowsList.layoutManager = LinearLayoutManager(this)
+        } else {
+            val g = if (lm is GridLayoutManager && lm.spanCount == cols) lm
+                    else GridLayoutManager(this, cols).also { rowsList.layoutManager = it }
+            g.spanSizeLookup = lookup ?: GridLayoutManager.DefaultSpanSizeLookup()
+        }
+        rowsList.setPadding(pad, rowsList.paddingTop, pad, rowsList.paddingBottom)
+    }
+
     private fun showHomeRows(rows: List<HomeRow>) {
         this.rows = rows
         catAdapter = null
@@ -556,7 +578,10 @@ class HomeActivity : AppCompatActivity() {
         val scroll = if (onScreen) rowsList.layoutManager?.onSaveInstanceState() else null
         val hadFocus = currentFocus?.let { isInside(it, rowsList) } == true
         homeShown = rows
-        homeAdapter = RowsAdapter(rows, ::onItemFocused, ::onItemClicked).also {
+        // Início: "Continuar assistindo" + sugestões em grade de 5 colunas (cards 2:3)
+        val grid = HomeGridAdapter(rows, ::onItemFocused, ::onItemClicked)
+        setRowsGrid(HomeGridAdapter.COLUMNS, grid.spanLookup)
+        homeAdapter = grid.also {
             rowsAdapter = it
             rowsList.adapter = it
         }
@@ -816,7 +841,16 @@ class HomeActivity : AppCompatActivity() {
         // trocar o adapter derruba o foco; guarda se ele estava no conteúdo para devolver depois
         val hadFocus = currentFocus?.let { inContent(it) } == true
         this.rows = rows
-        rowsAdapter = RowsAdapter(overview, ::onItemFocused, ::onItemClicked)
+        if (currentTab == 1 || currentTab == 2) {
+            // "Todos": seções em grade de 5 a 6 colunas (2 linhas por seção; a categoria inteira abre na grade)
+            val cols = catalogColumns()
+            val g = HomeGridAdapter(overview, ::onItemFocused, ::onItemClicked, cols, perSection = cols * 2)
+            setRowsGrid(cols, g.spanLookup)
+            rowsAdapter = g
+        } else {
+            setRowsGrid(0)
+            rowsAdapter = RowsAdapter(overview, ::onItemFocused, ::onItemClicked)
+        }
         rowsList.adapter = rowsAdapter
         if (hadFocus && currentTab != 0) rowsList.post { if (currentFocus == null) recoverFocus() }
 

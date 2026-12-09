@@ -25,7 +25,7 @@ object CatalogStore {
     /** [extras]: dados auxiliares (na M3U, os endereços do guia de programação). */
     class Saved(val rows: List<HomeRow>, val savedAt: Long, val extras: List<String>)
 
-    private fun keyOf(cfg: SourceConfig) = (cfg.hashCode().toLong() and 0xffffffffL).toString(16)
+    private fun keyOf(cfg: SourceConfig) = cfg.stableKey()
 
     private fun file(ctx: Context, cfg: SourceConfig, tab: Int) =
         File(ctx.filesDir, "$PREFIX${keyOf(cfg)}_$tab.bin")

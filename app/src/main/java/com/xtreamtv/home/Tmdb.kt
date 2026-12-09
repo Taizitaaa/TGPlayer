@@ -86,16 +86,24 @@ object Tmdb {
 
     /** Tira do título o que as listas IPTV costumam colar: "(2020)", "[4K]", "PT-BR", "S01"... */
     internal fun clean(raw: String): Pair<String, String> {
-        val year = Regex("[(\\[]((?:19|20)\\d{2})[)\\]]").find(raw)?.groupValues?.get(1).orEmpty()
+        val year = CLEAN_YEAR.find(raw)?.groupValues?.get(1).orEmpty()
         var s = raw
-            .replace(Regex("[(\\[][^)\\]]*[)\\]]"), " ")
-            .replace(Regex("^\\s*[A-Z]{2,3}\\s*[|:\\-]\\s*"), "")          // "PT | Título", "BR - Título"
-            .replace(Regex("\\b(4K|UHD|FHD|HD|SD|HDR|DUAL|DUBLADO|LEGENDADO|LEG|DUB|NACIONAL)\\b", RegexOption.IGNORE_CASE), " ")
-            .replace(Regex("\\bS\\d{1,2}(E\\d{1,3})?\\b", RegexOption.IGNORE_CASE), " ")
-            .replace(Regex("\\s+"), " ").trim(' ', '-', '|', ':')
+            .replace(CLEAN_BRACKETS, " ")
+            .replace(CLEAN_PREFIX, "")                                      // "PT | Título", "BR - Título"
+            .replace(CLEAN_TAGS, " ")
+            .replace(CLEAN_SEASON, " ")
+            .replace(CLEAN_SPACES, " ").trim(' ', '-', '|', ':')
         if (s.isBlank()) s = raw.trim()
         return s to year
     }
+
+    // compilados uma vez só: clean() roda para cada título do catálogo ao montar "em alta"
+    private val CLEAN_YEAR = Regex("[(\\[]((?:19|20)\\d{2})[)\\]]")
+    private val CLEAN_BRACKETS = Regex("[(\\[][^)\\]]*[)\\]]")
+    private val CLEAN_PREFIX = Regex("^\\s*[A-Z]{2,3}\\s*[|:\\-]\\s*")
+    private val CLEAN_TAGS = Regex("\\b(4K|UHD|FHD|HD|SD|HDR|DUAL|DUBLADO|LEGENDADO|LEG|DUB|NACIONAL)\\b", RegexOption.IGNORE_CASE)
+    private val CLEAN_SEASON = Regex("\\bS\\d{1,2}(E\\d{1,3})?\\b", RegexOption.IGNORE_CASE)
+    private val CLEAN_SPACES = Regex("\\s+")
 
     /** Título em alta: nomes (em português e original) e ano de lançamento (0 = desconhecido). */
     data class Hot(val titles: List<String>, val year: Int)

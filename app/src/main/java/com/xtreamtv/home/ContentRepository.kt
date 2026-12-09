@@ -85,7 +85,7 @@ class ContentRepository(private val ctx: Context, private val cfg: SourceConfig)
     suspend fun schedule(ref: StreamRef): List<Programme> {
         if (ref.epgId.isBlank()) return emptyList()
         return try {
-            if (cfg.type == SourceType.XTREAM) xtream.shortEpg(ref.epgId, 10)
+            if (cfg.type == SourceType.XTREAM) xtream.shortEpg(ref.epgId, 12)
             else {
                 nowNext(ref)                               // garante o guia carregado
                 xmltv?.get(ref.epgId.lowercase()).orEmpty()

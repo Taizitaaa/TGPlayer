@@ -13,7 +13,18 @@ data class SourceConfig(
     val m3uFileUri: String = "",
     val userAgent: String = "",
     val useHls: Boolean = false
-)
+) {
+    /**
+     * Chave estável entre aberturas do app, usada nos nomes dos arquivos de cache.
+     * Não usar hashCode(): o do enum [type] é o da identidade do objeto e muda a cada abertura do processo,
+     * o que fazia o app nunca encontrar o catálogo e a cópia da tela inicial gravados da vez anterior.
+     */
+    fun stableKey(): String {
+        val raw = listOf(type.name, server, user, pass, m3uUrl, m3uFileUri, userAgent, useHls.toString()).joinToString("\u0000")
+        return java.security.MessageDigest.getInstance("SHA-256").digest(raw.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }.take(16)
+    }
+}
 
 /** Guarda a lista escolhida pelo usuário. Pode ser trocado pelo seu Prefs existente. */
 class SourceStore(ctx: Context) {

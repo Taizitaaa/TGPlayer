@@ -23,7 +23,8 @@ import com.xtreamtv.R
 class PosterAdapter(
     private val style: RowStyle,
     private val onFocus: (HomeItem) -> Unit,
-    private val onClick: (HomeItem) -> Unit
+    private val onClick: (HomeItem) -> Unit,
+    private val spanCount: Int = 0          // > 0: card 2:3 que preenche a coluna (grade de N colunas)
 ) : ListAdapter<HomeItem, PosterAdapter.VH>(DIFF) {
 
     class VH(v: View) : RecyclerView.ViewHolder(v) {
@@ -37,26 +38,8 @@ class PosterAdapter(
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
         val layout = if (style == RowStyle.CARD) R.layout.item_card else R.layout.item_poster
         val h = VH(LayoutInflater.from(parent.context).inflate(layout, parent, false))
-        // recorte arredondado garantido (imagem, placeholder e borda de foco seguem o mesmo contorno)
-        val radius = ROUND_DP * parent.resources.displayMetrics.density
-        h.frame.outlineProvider = object : android.view.ViewOutlineProvider() {
-            override fun getOutline(view: View, outline: android.graphics.Outline) {
-                outline.setRoundRect(0, 0, view.width, view.height, radius)
-            }
-        }
-        h.frame.clipToOutline = true
-        h.frame.setOnClickListener {
-            val p = h.bindingAdapterPosition
-            itemAtOrNull(p)?.let(onClick)
-        }
-        h.frame.setOnFocusChangeListener { _, focused ->
-            h.caption.setTextColor(if (focused) COLOR_FOCUSED else COLOR_MUTED)
-            val s = if (focused) (if (style == RowStyle.CARD) 1.18f else 1.1f) else 1f
-            h.itemView.animate().scaleX(s).scaleY(s).setDuration(120).start()
-            // mantém o item em foco por cima dos vizinhos
-            h.itemView.translationZ = if (focused) 8f else 0f
-            if (focused) itemAtOrNull(h.bindingAdapterPosition)?.let(onFocus)
-        }
+        if (spanCount > 0 && style == RowStyle.POSTER) fitToSpan(h, parent, spanCount)
+        setup(h, style, parent, { itemAtOrNull(it) }, onFocus, onClick)
         return h
     }
 
@@ -66,33 +49,7 @@ class PosterAdapter(
 
     override fun onBindViewHolder(h: VH, position: Int) {
         val item = itemAtOrNull(position) ?: return
-        h.caption.text = item.title
-
-        if (item.imageUrl.isNullOrBlank()) {
-            // sem imagem: mostra o título sobre o fundo gradiente
-            h.image.dispose()
-            h.image.setImageResource(R.drawable.bg_placeholder)
-            h.imageTitle.text = item.title
-            h.imageTitle.visibility = View.VISIBLE
-        } else {
-            h.imageTitle.visibility = View.GONE
-            h.image.load(item.imageUrl) {
-                crossfade(false)                 // crossfade em cada bind pesa na rolagem
-                placeholder(R.drawable.bg_placeholder)
-                error(R.drawable.bg_placeholder)
-            }
-        }
-
-        h.progress?.let {
-            it.visibility = if (item.progress >= 0) View.VISIBLE else View.GONE
-            it.progress = item.progress.coerceIn(0, 100)
-        }
-
-        // o item pode ser reaproveitado já com foco/escala de outra posição
-        if (!h.frame.hasFocus()) {
-            h.itemView.scaleX = 1f; h.itemView.scaleY = 1f; h.itemView.translationZ = 0f
-            h.caption.setTextColor(COLOR_MUTED)
-        }
+        bind(h, item)
     }
 
     override fun onViewRecycled(h: VH) {
@@ -100,13 +57,80 @@ class PosterAdapter(
         h.itemView.animate().cancel()
     }
 
-    private companion object {
-        const val ROUND_DP = 14f
-        const val COLOR_FOCUSED = 0xFFFFFFFF.toInt()
-        const val COLOR_MUTED = 0xFFB3B3B3.toInt()
+    companion object {
+        private const val ROUND_DP = 14f
+        private const val COLOR_FOCUSED = 0xFFFFFFFF.toInt()
+        private const val COLOR_MUTED = 0xFFB3B3B3.toInt()
+
+        /** Card 2:3 que ocupa a coluna inteira (largura da coluna menos o espaço entre cards). */
+        fun fitToSpan(h: VH, parent: ViewGroup, spanCount: Int) {
+            val d = parent.resources.displayMetrics.density
+            val inner = (parent.width - parent.paddingStart - parent.paddingEnd)
+                .takeIf { it > 0 } ?: parent.resources.displayMetrics.widthPixels
+            val col = inner / spanCount
+            val gap = (6 * d).toInt()                       // 6dp de cada lado = 12dp entre cards
+            val w = col - 2 * gap
+            h.itemView.layoutParams = RecyclerView.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = (18 * d).toInt() }
+            h.itemView.setPadding(gap, 0, gap, 0)
+            (h.frame.layoutParams as ViewGroup.MarginLayoutParams).apply {
+                width = ViewGroup.LayoutParams.MATCH_PARENT
+                height = w * 3 / 2                          // proporção 2:3
+            }
+            (h.itemView as? ViewGroup)?.clipChildren = false
+        }
+
+        /** Recorte arredondado, clique e foco (escala + legenda). Criado uma vez por ViewHolder. */
+        fun setup(
+            h: VH, style: RowStyle, parent: ViewGroup, itemAt: (Int) -> HomeItem?,
+            onFocus: (HomeItem) -> Unit, onClick: (HomeItem) -> Unit
+        ) {
+            val radius = ROUND_DP * parent.resources.displayMetrics.density
+            h.frame.outlineProvider = object : android.view.ViewOutlineProvider() {
+                override fun getOutline(view: View, outline: android.graphics.Outline) {
+                    outline.setRoundRect(0, 0, view.width, view.height, radius)
+                }
+            }
+            h.frame.clipToOutline = true
+            h.frame.setOnClickListener { itemAt(h.bindingAdapterPosition)?.let(onClick) }
+            h.frame.setOnFocusChangeListener { _, focused ->
+                h.caption.setTextColor(if (focused) COLOR_FOCUSED else COLOR_MUTED)
+                val sc = if (focused) (if (style == RowStyle.CARD) 1.18f else 1.1f) else 1f
+                h.itemView.animate().scaleX(sc).scaleY(sc).setDuration(120).start()
+                h.itemView.translationZ = if (focused) 8f else 0f
+                if (focused) itemAt(h.bindingAdapterPosition)?.let(onFocus)
+            }
+        }
+
+        fun bind(h: VH, item: HomeItem) {
+            h.caption.text = item.title
+            if (item.imageUrl.isNullOrBlank()) {
+                h.image.dispose()
+                h.image.setImageResource(R.drawable.bg_placeholder)
+                h.imageTitle.text = item.title
+                h.imageTitle.visibility = View.VISIBLE
+            } else {
+                h.imageTitle.visibility = View.GONE
+                h.image.load(item.imageUrl) {
+                    crossfade(false)
+                    placeholder(R.drawable.bg_placeholder)
+                    error(R.drawable.bg_placeholder)
+                }
+            }
+            h.progress?.let {
+                it.visibility = if (item.progress >= 0) View.VISIBLE else View.GONE
+                it.progress = item.progress.coerceIn(0, 100)
+            }
+            if (!h.frame.hasFocus()) {
+                h.itemView.scaleX = 1f; h.itemView.scaleY = 1f; h.itemView.translationZ = 0f
+                h.caption.setTextColor(COLOR_MUTED)
+            }
+        }
+
 
         // compara só o que aparece na tela (comparar o payload inteiro seria caro)
-        val DIFF = object : DiffUtil.ItemCallback<HomeItem>() {
+        private val DIFF = object : DiffUtil.ItemCallback<HomeItem>() {
             override fun areItemsTheSame(a: HomeItem, b: HomeItem) = a.id == b.id
             override fun areContentsTheSame(a: HomeItem, b: HomeItem) =
                 a.title == b.title && a.imageUrl == b.imageUrl && a.progress == b.progress &&

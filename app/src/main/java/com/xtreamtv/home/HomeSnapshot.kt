@@ -16,7 +16,7 @@ object HomeSnapshot {
     class Data(val rows: List<HomeRow>, val hero: List<HomeItem>)
 
     private fun file(ctx: Context, cfg: SourceConfig, profile: String?) =
-        File(ctx.filesDir, "home_snap_" + (cfg.hashCode().toLong() and 0xffffffffL).toString(16) + "_" + (profile ?: "x") + ".json")
+        File(ctx.filesDir, "home_snap_" + cfg.stableKey() + "_" + (profile ?: "x") + ".json")
 
     fun save(ctx: Context, cfg: SourceConfig, profile: String?, rows: List<HomeRow>, hero: List<HomeItem>) {
         if (cfg.type != SourceType.XTREAM) return

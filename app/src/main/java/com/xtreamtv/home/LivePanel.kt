@@ -387,7 +387,10 @@ class LivePanel(private val activity: AppCompatActivity, private val root: View)
             root.findViewById<LinearLayout>(R.id.epgList).apply {
                 removeAllViews()
                 if (prog.isEmpty()) addView(row("Sem programação disponível para este canal.", ""))
-                else prog.take(10).forEach { addView(row(it.title, hm.format(it.startMs))) }
+                else prog.take(10).forEach { pr ->
+                    val live = pr.startMs <= System.currentTimeMillis()
+                    addView(row((if (live) "Agora · " else "") + pr.title, "${hm.format(pr.startMs)} – ${hm.format(pr.stopMs)}", live))
+                }
             }
             // se o "agora" ainda não tinha chegado, usa o guia completo
             val have = if (index >= 0) adapter?.nowOf(index)?.now else null
@@ -398,7 +401,7 @@ class LivePanel(private val activity: AppCompatActivity, private val root: View)
         }
     }
 
-    private fun row(title: String, time: String): View = LinearLayout(activity).apply {
+    private fun row(title: String, time: String, highlight: Boolean = false): View = LinearLayout(activity).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         setPadding(0, dp(6), 0, dp(6))
@@ -407,7 +410,8 @@ class LivePanel(private val activity: AppCompatActivity, private val root: View)
             setPadding(0, 0, dp(10), 0)
         })
         addView(TextView(context).apply {
-            text = title; setTextColor(0xFFFFFFFF.toInt()); textSize = 13f
+            text = title; setTextColor(if (highlight) 0xFFFFD54F.toInt() else 0xFFFFFFFF.toInt()); textSize = 13f
+            if (highlight) setTypeface(typeface, android.graphics.Typeface.BOLD)
             maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         })

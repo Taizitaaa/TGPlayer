@@ -431,15 +431,33 @@ class XtreamApi(
 
     /** Programação curta (agora e próximos) de um canal ao vivo. Os textos vêm em base64. */
     suspend fun shortEpg(streamId: String, limit: Int = 4): List<Programme> {
-        val arr = getObject(url("get_short_epg", "&stream_id=$streamId&limit=$limit")).optJSONArray("epg_listings")
-            ?: return emptyList()
+        val short = runCatching { epgListings(url("get_short_epg", "&stream_id=$streamId&limit=$limit")) }
+            .getOrDefault(emptyList())
+        val now = System.currentTimeMillis()
+        if (short.any { it.stopMs > now }) return short
+        // muitos painéis deixam o "curto" vazio: a grade completa do dia costuma ter os dados
+        return runCatching { epgListings(url("get_simple_data_table", "&stream_id=$streamId")) }
+            .getOrDefault(emptyList())
+            .filter { it.stopMs > now }
+            .sortedBy { it.startMs }
+            .take(limit.coerceAtLeast(10))
+    }
+
+    private suspend fun epgListings(u: String): List<Programme> {
+        val arr = getObject(u).optJSONArray("epg_listings") ?: return emptyList()
         fun decode(s: String) = runCatching {
-            String(android.util.Base64.decode(s, android.util.Base64.DEFAULT), Charsets.UTF_8).ifBlank { s }
+            String(android.util.Base64.decode(s, android.util.Base64.DEFAULT), Charsets.UTF_8)
+                .takeIf { t -> t.isNotBlank() && t.none { c -> c == '\uFFFD' } } ?: s
         }.getOrDefault(s)
+        val df = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.US)
+        fun ts(o: JSONObject, tsKey: String, textKey: String): Long? =
+            o.str(tsKey).toLongOrNull()?.let { it * 1000 }
+                ?: runCatching { df.parse(o.str(textKey))?.time }.getOrNull()
         return arr.objects().mapNotNull {
-            val start = it.str("start_timestamp").toLongOrNull() ?: return@mapNotNull null
-            val stop = it.str("stop_timestamp").toLongOrNull() ?: return@mapNotNull null
-            Programme(decode(it.str("title")), start * 1000, stop * 1000)
+            val start = ts(it, "start_timestamp", "start") ?: return@mapNotNull null
+            val stop = ts(it, "stop_timestamp", "end") ?: return@mapNotNull null
+            val title = decode(it.str("title")).trim()
+            if (title.isBlank()) null else Programme(title, start, stop)
         }
     }
 
