@@ -68,7 +68,10 @@ class DetailsActivity : AppCompatActivity() {
         findViewById<TextView>(R.id.txtPlot).text = item.description.ifBlank { "Sem sinopse disponível." }
         setGenre(item.subtitle)
         findViewById<TextView>(R.id.txtMeta).text = if (item.isSeries) "Série" else "Filme"
-        findViewById<ImageView>(R.id.backdrop).load(item.imageUrl) { crossfade(200) }
+        findViewById<ImageView>(R.id.backdrop).also { bd ->
+            bd.load(item.imageUrl) { crossfade(700) }
+            BackdropFx.start(bd, durationMs = 18_000L, restart = false)
+        }
 
         episodeList = findViewById(R.id.episodeList)
         episodeList.layoutManager = LinearLayoutManager(this, RecyclerView.HORIZONTAL, false)
@@ -143,7 +146,10 @@ class DetailsActivity : AppCompatActivity() {
         }
         if (info.backdrop.isNotBlank()) {
             backdropUrl = info.backdrop
-            findViewById<ImageView>(R.id.backdrop).load(info.backdrop) { crossfade(200) }
+            findViewById<ImageView>(R.id.backdrop).also { bd ->
+                bd.load(info.backdrop) { crossfade(700) }
+                BackdropFx.start(bd, durationMs = 18_000L, restart = false)   // o zoom continua, sem voltar ao início
+            }
             episodeList.adapter?.notifyDataSetChanged()      // miniaturas sem imagem passam a usar a capa horizontal
         }
     }
@@ -218,8 +224,14 @@ class DetailsActivity : AppCompatActivity() {
         startActivity(VodPlayerActivity.intent(this, item, url, tab = 1, startMs = pos))
     }
 
+    override fun onPause() {
+        BackdropFx.stop(findViewById(R.id.backdrop))
+        super.onPause()
+    }
+
     override fun onResume() {
         super.onResume()
+        BackdropFx.start(findViewById(R.id.backdrop), durationMs = 18_000L)
         // voltou do player: atualiza as barras de progresso e o botão "Continuar assistindo"
         episodeList.adapter?.notifyDataSetChanged()
         if (item.isSeries && byseason.isNotEmpty()) {

@@ -396,7 +396,7 @@ class HomeActivity : AppCompatActivity() {
         if (url == detailImageUrl) return
         detailImageUrl = url
         iv.load(url) {
-            crossfade(250)
+            crossfade(500)
             listener(object : ImageRequest.Listener {
                 override fun onSuccess(request: ImageRequest, result: SuccessResult) =
                     fitDetailImage(iv, result.image.width, result.image.height)
@@ -420,6 +420,7 @@ class HomeActivity : AppCompatActivity() {
                 m.postTranslate(vw - dw * scale - 24f * iv.resources.displayMetrics.density, 0f)
             }
             iv.imageMatrix = m
+            if (dw >= dh) BackdropFx.start(iv) else BackdropFx.stop(iv)   // zoom só no banner, não no pôster
         }
     }
 
@@ -458,7 +459,7 @@ class HomeActivity : AppCompatActivity() {
             return
         }
         iv.load(img) {
-            crossfade(350)
+            crossfade(700)
             listener(object : ImageRequest.Listener {
                 override fun onSuccess(request: ImageRequest, result: SuccessResult) =
                     fitHeroImage(iv, result.image.width, result.image.height)
@@ -480,6 +481,7 @@ class HomeActivity : AppCompatActivity() {
             m.setScale(scale, scale)
             m.postTranslate((vw - dw * scale) / 2f, (vh - dh * scale) * 0.2f)
             iv.imageMatrix = m
+            BackdropFx.start(iv, durationMs = HERO_MS + 1_500L)     // zoom lento até o próximo destaque
         }
     }
 
@@ -1056,6 +1058,8 @@ class HomeActivity : AppCompatActivity() {
     }
 
     override fun onStop() {
+        BackdropFx.stop(findViewById(R.id.heroImage))
+        BackdropFx.stop(findViewById(R.id.detailImage))
         stopHeroTicker()
         stopTrailer()
         trailer.pause()
