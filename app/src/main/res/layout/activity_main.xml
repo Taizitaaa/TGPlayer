@@ -177,8 +177,13 @@
         android:layout_marginStart="72dp"
         android:layout_marginTop="14dp"
         android:layout_marginEnd="16dp"
+        android:background="@drawable/bg_glass_pill"
         android:gravity="center_vertical"
-        android:orientation="horizontal">
+        android:orientation="horizontal"
+        android:paddingStart="18dp"
+        android:paddingTop="3dp"
+        android:paddingEnd="4dp"
+        android:paddingBottom="3dp">
 
         <TextView
             android:layout_width="wrap_content"
