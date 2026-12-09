@@ -181,7 +181,7 @@
         android:layout_marginTop="10dp"
         android:background="@drawable/bg_side_glass"
         android:elevation="14dp"
-        app:glassBlur="4"
+        app:glassBlur="5"
         app:glassRadius="100dp"
         android:gravity="center_vertical"
         android:orientation="horizontal"

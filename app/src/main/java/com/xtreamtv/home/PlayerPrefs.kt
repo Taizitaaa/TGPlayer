@@ -37,6 +37,6 @@ class PlayerPrefs(ctx: Context) {
 
     /** Força do desfoque do vidro da barra do topo (1 = leve, 8 = bem fosco). */
     var glassBlur: Int
-        get() = sp.getInt("glass_blur", 4).coerceIn(1, 8)
+        get() = sp.getInt("glass_blur", 5).coerceIn(1, 8)
         set(v) = sp.edit().putInt("glass_blur", v.coerceIn(1, 8)).apply()
 }

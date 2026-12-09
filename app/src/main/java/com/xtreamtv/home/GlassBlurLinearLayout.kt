@@ -34,22 +34,14 @@ class GlassBlurLinearLayout @JvmOverloads constructor(
 
     private val density = resources.displayMetrics.density
     private var cornerPx = 24f * density
-    private var blurRadius = 4                 // em pixels da miniatura (≈ 32 px reais com downscale 8)
+    private var blurRadius = 5                 // em pixels da miniatura (nível 5 ≈ blur-xl de 24px do site, em tela 1080p)
     private val downscale = 8f
     private val passes = 3                     // 3 passadas de box blur ≈ gaussiano (sem "quadradinhos")
     private val minIntervalMs = 140L
 
     private val paint = Paint(Paint.FILTER_BITMAP_FLAG).apply {
-        // material "fosco" da Apple: cores de trás mais vivas (saturação) e um pouco mais escuras para o ícone branco ler bem
-        colorFilter = ColorMatrixColorFilter(ColorMatrix().apply {
-            setSaturation(1.8f)
-            postConcat(ColorMatrix(floatArrayOf(
-                0.78f, 0f, 0f, 0f, 0f,
-                0f, 0.78f, 0f, 0f, 0f,
-                0f, 0f, 0.78f, 0f, 0f,
-                0f, 0f, 0f, 1f, 0f
-            )))
-        })
+        // igual ao site de referência: backdrop-saturate-150 (saturação 1,5), sem escurecer
+        colorFilter = ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(1.5f) })
         isDither = true
     }
     private val dst = Rect()
