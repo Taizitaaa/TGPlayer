@@ -5,7 +5,6 @@ import android.content.Intent
 import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
 import android.graphics.Outline
-import android.graphics.RenderEffect
 import android.graphics.Shader
 import android.os.Build
 import android.os.Bundle
@@ -32,7 +31,9 @@ import androidx.recyclerview.widget.RecyclerView
 import coil3.load
 import coil3.request.ImageRequest
 import coil3.request.SuccessResult
+import coil3.request.allowHardware
 import coil3.request.crossfade
+import coil3.request.transformations
 import coil3.request.placeholder
 import coil3.request.error
 import coil3.size.Scale
@@ -252,17 +253,19 @@ class DetailsActivity : AppCompatActivity() {
     }
 
     /**
-     * Fundo estilo tvOS: a capa vira só cores borradas e saturadas ocupando a tela inteira. A imagem é carregada
-     * minúscula (o próprio redimensionamento já borra); no Android 12+ ainda entra um desfoque de verdade por cima.
+     * Fundo estilo tvOS: a capa vira só manchas de cor borradas e saturadas ocupando a tela inteira.
+     * O desfoque é feito de verdade (BlurTransformation) em qualquer Android; antes só o Android 12+ borrava
+     * e nas outras TVs ficava uma imagem minúscula ampliada, com aspecto embaçado e quadriculado.
      */
     private fun loadBackdrop(bd: ImageView, url: String?) {
         if (url.isNullOrBlank()) return
         bd.scaleType = ImageView.ScaleType.CENTER_CROP
-        bd.colorFilter = ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(1.7f) })
-        if (Build.VERSION.SDK_INT >= 31) bd.setRenderEffect(RenderEffect.createBlurEffect(60f, 60f, Shader.TileMode.CLAMP))
+        bd.colorFilter = ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(1.8f) })
         bd.load(url) {
             size(160, 90)
             scale(Scale.FILL)
+            allowHardware(false)
+            transformations(BlurTransformation())
             crossfade(600)
         }
     }

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Por cima do fundo desfocado da tela de detalhes: escurece um pouco o topo e bastante a base -->
+<!-- Por cima do fundo desfocado da tela de detalhes: bem leve no topo (as cores aparecem) e mais escuro só na base -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android">
-    <gradient android:angle="270" android:startColor="#40000000" android:centerColor="#1A000000"
-        android:endColor="#B3000000" />
+    <gradient android:angle="270" android:startColor="#1F000000" android:centerColor="#00000000"
+        android:endColor="#8C000000" />
 </shape>
