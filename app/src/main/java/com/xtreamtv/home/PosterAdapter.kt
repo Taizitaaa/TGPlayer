@@ -29,6 +29,7 @@ class PosterAdapter(
 
     class VH(v: View) : RecyclerView.ViewHolder(v) {
         val frame: View = v.findViewById(R.id.frame)
+        val clip: View = v.findViewById(R.id.clip)            // miniatura recortada (o anel de foco fica em volta, no frame)
         val image: ImageView = v.findViewById(R.id.image)
         val imageTitle: TextView = v.findViewById(R.id.imageTitle)
         val caption: TextView = v.findViewById(R.id.caption)
@@ -56,10 +57,13 @@ class PosterAdapter(
     override fun onViewRecycled(h: VH) {
         h.image.dispose()                        // cancela carregamento de imagem fora da tela
         h.itemView.animate().cancel()
+        h.clip.animate().cancel()
     }
 
     companion object {
         private const val ROUND_DP = 14f
+        private const val REST_ELEVATION_DP = 3f       // sombra suave em repouso
+        private const val FOCUS_LIFT_DP = 9f           // com foco a sombra fica maior (card "sobe")
         private const val COLOR_FOCUSED = 0xFFFFFFFF.toInt()
         private const val COLOR_MUTED = 0xFFB3B3B3.toInt()
 
@@ -71,13 +75,14 @@ class PosterAdapter(
             val col = inner / spanCount
             val gap = (6 * d).toInt()                       // 6dp de cada lado = 12dp entre cards
             val w = col - 2 * gap
+            val ring = 2 * h.frame.paddingLeft               // espaço do anel de foco em volta da miniatura
             h.itemView.layoutParams = RecyclerView.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { bottomMargin = (18 * d).toInt() }
             h.itemView.setPadding(gap, 0, gap, 0)
             (h.frame.layoutParams as ViewGroup.MarginLayoutParams).apply {
                 width = ViewGroup.LayoutParams.MATCH_PARENT
-                height = w * 3 / 2                          // proporção 2:3
+                height = (w - ring) * 3 / 2 + ring          // miniatura em 2:3 (o anel fica fora dela)
             }
             (h.itemView as? ViewGroup)?.clipChildren = false
         }
@@ -87,19 +92,24 @@ class PosterAdapter(
             h: VH, style: RowStyle, parent: ViewGroup, itemAt: (Int) -> HomeItem?,
             onFocus: (HomeItem) -> Unit, onClick: (HomeItem) -> Unit
         ) {
-            val radius = ROUND_DP * parent.resources.displayMetrics.density
-            h.frame.outlineProvider = object : android.view.ViewOutlineProvider() {
+            val d = parent.resources.displayMetrics.density
+            val radius = ROUND_DP * d
+            // a miniatura é recortada pelo próprio contorno e projeta uma sombra suave (como na Apple TV);
+            // o anel de foco (bg_poster_ring) é desenhado pelo frame, do lado de fora, sem cobrir a imagem
+            h.clip.outlineProvider = object : android.view.ViewOutlineProvider() {
                 override fun getOutline(view: View, outline: android.graphics.Outline) {
                     outline.setRoundRect(0, 0, view.width, view.height, radius)
                 }
             }
-            h.frame.clipToOutline = true
+            h.clip.clipToOutline = true
+            h.clip.elevation = REST_ELEVATION_DP * d
             h.frame.setOnClickListener { itemAt(h.bindingAdapterPosition)?.let(onClick) }
             h.frame.setOnFocusChangeListener { _, focused ->
                 if (h.meta == null) h.caption.setTextColor(if (focused) COLOR_FOCUSED else COLOR_MUTED)
                 val sc = if (focused) (if (style == RowStyle.CARD) 1.18f else 1.1f) else 1f
                 h.itemView.animate().scaleX(sc).scaleY(sc).setDuration(120).start()
                 h.itemView.translationZ = if (focused) 8f else 0f
+                h.clip.animate().translationZ(if (focused) FOCUS_LIFT_DP * d else 0f).setDuration(120).start()
                 if (focused) itemAt(h.bindingAdapterPosition)?.let(onFocus)
             }
         }
@@ -130,7 +140,7 @@ class PosterAdapter(
                 it.progress = item.progress.coerceIn(0, 100)
             }
             if (!h.frame.hasFocus()) {
-                h.itemView.scaleX = 1f; h.itemView.scaleY = 1f; h.itemView.translationZ = 0f
+                h.itemView.scaleX = 1f; h.itemView.scaleY = 1f; h.itemView.translationZ = 0f; h.clip.translationZ = 0f
                 if (meta == null) h.caption.setTextColor(COLOR_MUTED)
             }
         }

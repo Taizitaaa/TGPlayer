@@ -11,11 +11,19 @@
         android:id="@+id/frame"
         android:layout_width="84dp"
         android:layout_height="128dp"
-        android:foreground="@drawable/bg_poster_ring"
+        android:background="@drawable/bg_poster_ring"
+        android:clipChildren="false"
+        android:clipToPadding="false"
         android:clickable="true"
-        android:clipToOutline="true"
         android:focusable="true"
-        android:padding="0dp">
+        android:padding="3dp">
+
+        <!-- miniatura recortada com cantos arredondados (recorte e sombra definidos em PosterAdapter.setup) -->
+        <FrameLayout
+            android:id="@+id/clip"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+           >
 
         <ImageView
             android:id="@+id/image"
@@ -37,6 +45,7 @@
             android:textSize="9sp"
             android:textStyle="bold"
             android:visibility="gone" />
+        </FrameLayout>
     </FrameLayout>
 
     <!-- título (branco, centralizado) e, embaixo, o ano em cinza -->
