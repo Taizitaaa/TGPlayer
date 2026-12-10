@@ -60,7 +60,7 @@ class LivePanel(private val activity: AppCompatActivity, private val root: View)
     private val pickCategory = Runnable { if (pendingCat >= 0) onCategory(pendingCat) }
 
     init {
-        catStrip.layoutManager = LinearLayoutManager(activity, RecyclerView.HORIZONTAL, false)
+        catStrip.layoutManager = LinearLayoutManager(activity, RecyclerView.VERTICAL, false)
         catStrip.itemAnimator = null
         list.layoutManager = LinearLayoutManager(activity)
         list.itemAnimator = null
@@ -135,7 +135,7 @@ class LivePanel(private val activity: AppCompatActivity, private val root: View)
         if (activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) start()
     }
 
-    /** Faixa de categorias no topo (desliza para os lados). [onSelect] recebe 0 = todos ou n = categoria n. */
+    /** Barra lateral de categorias (lista vertical). [onSelect] recebe 0 = todos ou n = categoria n. */
     fun setCategories(entries: List<LiveCatAdapter.Entry>, selected: Int, onSelect: (Int) -> Unit) {
         onCategory = onSelect
         if (catAdapter != null && entries == catEntries) { catAdapter?.setSelected(selected); return }
@@ -164,7 +164,7 @@ class LivePanel(private val activity: AppCompatActivity, private val root: View)
         selectedCategory = index
         catAdapter?.setSelected(index)
         val pos = catEntries.indexOfFirst { it.index == index }
-        if (pos >= 0 && !catStrip.hasFocus()) catStrip.scrollToPosition(pos)
+        if (pos >= 0 && !catStrip.hasFocus()) catStrip.scrollToPosition(if (catEntries.size > 1 && pos >= 1) pos + 1 else pos)   // +1: rótulo "Categorias"
     }
 
     /** Esconde o painel e para o vídeo (o canal atual fica guardado para quando voltar). */
