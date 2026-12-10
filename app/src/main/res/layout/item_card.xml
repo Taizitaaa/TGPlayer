@@ -12,7 +12,6 @@
         android:layout_width="162dp"
         android:layout_height="92dp"
         android:clipToOutline="true"
-        android:background="@drawable/bg_poster_base"
         android:foreground="@drawable/bg_poster_ring"
         android:clickable="true"
         android:focusable="true"

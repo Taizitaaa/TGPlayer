@@ -11,7 +11,6 @@
         android:id="@+id/frame"
         android:layout_width="84dp"
         android:layout_height="128dp"
-        android:background="@drawable/bg_poster_base"
         android:foreground="@drawable/bg_poster_ring"
         android:clickable="true"
         android:clipToOutline="true"
