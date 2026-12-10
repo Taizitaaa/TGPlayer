@@ -64,6 +64,7 @@ class HomeActivity : AppCompatActivity() {
         val item = pendingFocus ?: return@Runnable
         if (item === shownFocus) return@Runnable
         shownFocus = item
+        if (currentTab == 1 || currentTab == 2) return@Runnable    // Filmes/Séries: só a grade de pôsteres, sem painel de sinopse
         findViewById<TextView>(R.id.txtGenres).text = item.subtitle
         findViewById<TextView>(R.id.txtTitle).text = item.title
         // sinopse e elenco: o que o item já traz agora; o resto chega do servidor/TMDB quando o foco assenta
@@ -801,9 +802,12 @@ class HomeActivity : AppCompatActivity() {
     /** Onde começam as fileiras/grade: abaixo do destaque (Início) ou do painel de sinopse e elenco. */
     private fun applyContentTop() {
         val d = resources.displayMetrics.density
-        val top = if (currentTab == HOME) 306 else if (prefs.showCast) 262 else 204
+        val poster = currentTab == 1 || currentTab == 2       // grade de pôsteres logo abaixo da barra do topo
+        val top = if (currentTab == HOME) 306 else if (poster) 64 else if (prefs.showCast) 262 else 204
         (rowsList.layoutParams as FrameLayout.LayoutParams).topMargin = (top * d).toInt()
         (gridList.layoutParams as FrameLayout.LayoutParams).topMargin = ((top - 20) * d).toInt()
+        // Filmes e Séries: fundo grafite em degradê (como no tvOS); as outras abas ficam no preto
+        findViewById<View>(R.id.homeRoot).setBackgroundResource(if (poster) R.drawable.bg_charcoal else R.color.pb_bg)
         rowsList.requestLayout(); gridList.requestLayout()
     }
 
@@ -830,8 +834,8 @@ class HomeActivity : AppCompatActivity() {
             if (i == HOME) live.hide()
         } else {
             live.hide()
-            findViewById<View>(R.id.detailBox).visibility = View.VISIBLE
-            findViewById<View>(R.id.detailMedia).visibility = View.VISIBLE
+            findViewById<View>(R.id.detailBox).visibility = View.GONE       // sem painel de sinopse: só os pôsteres
+            findViewById<View>(R.id.detailMedia).visibility = View.GONE
         }
         loadRows(i)
     }

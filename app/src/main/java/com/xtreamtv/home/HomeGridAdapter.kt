@@ -62,6 +62,7 @@ class HomeGridAdapter(
                 (v.findViewById<TextView>(R.id.rowTitle).layoutParams as ViewGroup.MarginLayoutParams).apply {
                     marginStart = (6 * d).toInt(); topMargin = (4 * d).toInt(); bottomMargin = (14 * d).toInt()
                 }
+                v.findViewById<TextView>(R.id.rowTitle).apply { setTextColor(Color.parseColor("#8E8E93")); textSize = 19f }
                 TitleVH(v)
             }
             1 -> {
@@ -83,7 +84,7 @@ class HomeGridAdapter(
         }
     }
 
-    private val highlight = Color.parseColor("#B3B3B3")
+    private val highlight = Color.parseColor("#8E8E93")
 
     override fun onBindViewHolder(h: RecyclerView.ViewHolder, position: Int) {
         when (val e = entries[position]) {

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Fundo grafite das abas Filmes e Séries (estilo tvOS): do cinza mais claro no topo ao quase preto embaixo -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android">
+    <gradient android:angle="270" android:startColor="#FF323234" android:endColor="#FF1B1B1D" />
+</shape>

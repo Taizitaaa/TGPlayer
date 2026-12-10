@@ -32,6 +32,7 @@ class PosterAdapter(
         val image: ImageView = v.findViewById(R.id.image)
         val imageTitle: TextView = v.findViewById(R.id.imageTitle)
         val caption: TextView = v.findViewById(R.id.caption)
+        val meta: TextView? = v.findViewById(R.id.meta)          // só no pôster: ano (ou nota) embaixo do título
         val progress: ProgressBar? = v.findViewById(R.id.progress)
     }
 
@@ -95,7 +96,7 @@ class PosterAdapter(
             h.frame.clipToOutline = true
             h.frame.setOnClickListener { itemAt(h.bindingAdapterPosition)?.let(onClick) }
             h.frame.setOnFocusChangeListener { _, focused ->
-                h.caption.setTextColor(if (focused) COLOR_FOCUSED else COLOR_MUTED)
+                if (h.meta == null) h.caption.setTextColor(if (focused) COLOR_FOCUSED else COLOR_MUTED)
                 val sc = if (focused) (if (style == RowStyle.CARD) 1.18f else 1.1f) else 1f
                 h.itemView.animate().scaleX(sc).scaleY(sc).setDuration(120).start()
                 h.itemView.translationZ = if (focused) 8f else 0f
@@ -104,7 +105,13 @@ class PosterAdapter(
         }
 
         fun bind(h: VH, item: HomeItem) {
-            h.caption.text = item.title
+            val meta = h.meta
+            if (meta != null) {
+                // pôster: título limpo ("(2025)", "[4K]" saem) e o ano embaixo; sem ano na lista, mostra a nota
+                val (clean, year) = Tmdb.clean(item.title)
+                h.caption.text = clean
+                meta.text = year.ifBlank { item.description.takeIf { it.startsWith("Nota ") }?.let { "★ " + it.removePrefix("Nota ") }.orEmpty() }
+            } else h.caption.text = item.title
             if (item.imageUrl.isNullOrBlank()) {
                 h.image.dispose()
                 h.image.setImageResource(R.drawable.bg_placeholder)
@@ -124,7 +131,7 @@ class PosterAdapter(
             }
             if (!h.frame.hasFocus()) {
                 h.itemView.scaleX = 1f; h.itemView.scaleY = 1f; h.itemView.translationZ = 0f
-                h.caption.setTextColor(COLOR_MUTED)
+                if (meta == null) h.caption.setTextColor(COLOR_MUTED)
             }
         }
 

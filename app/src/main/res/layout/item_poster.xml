@@ -39,13 +39,26 @@
             android:visibility="gone" />
     </FrameLayout>
 
+    <!-- título (branco, centralizado) e, embaixo, o ano em cinza -->
     <TextView
         android:id="@+id/caption"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="6dp"
+        android:layout_marginTop="10dp"
         android:ellipsize="end"
+        android:gravity="center"
         android:singleLine="true"
-        android:textColor="@color/pb_muted"
+        android:textColor="#FFF5F6F8"
+        android:textSize="13sp" />
+
+    <TextView
+        android:id="@+id/meta"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="3dp"
+        android:ellipsize="end"
+        android:gravity="center"
+        android:singleLine="true"
+        android:textColor="#FF8E8E93"
         android:textSize="12sp" />
 </LinearLayout>
