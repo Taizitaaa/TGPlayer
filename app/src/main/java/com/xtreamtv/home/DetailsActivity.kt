@@ -2,7 +2,12 @@ package com.xtreamtv.home
 
 import android.content.Context
 import android.content.Intent
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
 import android.graphics.Outline
+import android.graphics.RenderEffect
+import android.graphics.Shader
+import android.os.Build
 import android.os.Bundle
 import android.text.SpannableString
 import android.text.style.ForegroundColorSpan
@@ -26,6 +31,7 @@ import coil3.request.SuccessResult
 import coil3.request.crossfade
 import coil3.request.placeholder
 import coil3.request.error
+import coil3.size.Scale
 import com.xtreamtv.R
 import kotlinx.coroutines.launch
 
@@ -47,6 +53,9 @@ class DetailsActivity : AppCompatActivity() {
     private var playTarget: Episode? = null          // série: episódio que o botão toca
     private var playStartMs = 0L
     private lateinit var episodeList: RecyclerView
+    private lateinit var seasonTabs: RecyclerView
+    private var seasonAdapter: SeasonAdapter? = null
+    private val castStrip by lazy { CastStrip(findViewById(R.id.castRow), max = 14, faceDp = 76, slotDp = 96, textSp = 12f) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -74,6 +83,9 @@ class DetailsActivity : AppCompatActivity() {
 
         episodeList = findViewById(R.id.episodeList)
         episodeList.layoutManager = LinearLayoutManager(this, RecyclerView.HORIZONTAL, false)
+        seasonTabs = findViewById(R.id.seasonTabs)
+        seasonTabs.layoutManager = LinearLayoutManager(this, RecyclerView.HORIZONTAL, false)
+        seasonTabs.itemAnimator = null
 
         val play = findViewById<TextView>(R.id.btnPlay)
         play.setOnClickListener { onPlay() }
@@ -137,8 +149,10 @@ class DetailsActivity : AppCompatActivity() {
             seasons ?: info.duration.takeIf { it.isNotBlank() }
         ).joinToString("  ·  ").ifBlank { if (item.isSeries) "Série" else "Filme" }
 
-        findViewById<TextView>(R.id.txtCast).apply {
-            if (info.cast.isNotBlank()) { text = "Elenco: ${info.cast}"; visibility = View.VISIBLE }
+        val members = CastStrip.membersOf(info)
+        if (members.isNotEmpty() && PlayerPrefs(this).showCast) {
+            findViewById<View>(R.id.castBox).visibility = View.VISIBLE
+            castStrip.bind(members, true)
         }
         findViewById<TextView>(R.id.txtDirector).apply {
             if (info.director.isNotBlank()) { text = "Direção: ${info.director}"; visibility = View.VISIBLE }
@@ -151,37 +165,18 @@ class DetailsActivity : AppCompatActivity() {
     }
 
     /**
-     * Banner (horizontal): preenche a tela toda, cortando mais embaixo que em cima, com zoom lento.
-     * Pôster (vertical, quando o banner ainda não chegou): fica com a altura toda, encostado na direita,
-     * em vez de ampliar o meio do pôster até ficar borrado.
+     * Fundo estilo tvOS: a capa vira só cores borradas e saturadas ocupando a tela inteira. A imagem é carregada
+     * minúscula (o próprio redimensionamento já borra); no Android 12+ ainda entra um desfoque de verdade por cima.
      */
     private fun loadBackdrop(bd: ImageView, url: String?) {
         if (url.isNullOrBlank()) return
-        bd.scaleType = ImageView.ScaleType.MATRIX
+        bd.scaleType = ImageView.ScaleType.CENTER_CROP
+        bd.colorFilter = ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(1.7f) })
+        if (Build.VERSION.SDK_INT >= 31) bd.setRenderEffect(RenderEffect.createBlurEffect(60f, 60f, Shader.TileMode.CLAMP))
         bd.load(url) {
-            crossfade(700)
-            listener(object : ImageRequest.Listener {
-                override fun onSuccess(request: ImageRequest, result: SuccessResult) {
-                    val dw = result.image.width.toFloat(); val dh = result.image.height.toFloat()
-                    bd.post {
-                        val vw = bd.width.toFloat(); val vh = bd.height.toFloat()
-                        if (vw <= 0f || vh <= 0f || dw <= 0f || dh <= 0f) return@post
-                        val m = android.graphics.Matrix()
-                        if (dw >= dh) {
-                            val s = maxOf(vw / dw, vh / dh)
-                            m.setScale(s, s)
-                            m.postTranslate((vw - dw * s) / 2f, (vh - dh * s) * 0.2f)
-                        } else {
-                            val s = vh / dh
-                            m.setScale(s, s)
-                            m.postTranslate(vw - dw * s - 24f * bd.resources.displayMetrics.density, 0f)
-                        }
-                        bd.imageMatrix = m
-                        if (dw >= dh) BackdropFx.start(bd, durationMs = 18_000L, restart = false)
-                        else BackdropFx.stop(bd)
-                    }
-                }
-            })
+            size(160, 90)
+            scale(Scale.FILL)
+            crossfade(600)
         }
     }
 
@@ -206,29 +201,56 @@ class DetailsActivity : AppCompatActivity() {
             }
         }
 
-        val btn = findViewById<TextView>(R.id.btnSeason)
-        if (byseason.size > 1) {
-            btn.visibility = View.VISIBLE
-            btn.setOnClickListener { chooseSeason() }
-        }
-        showSeason(playTarget?.season ?: byseason.keys.first())
+        val keys = byseason.keys.toList()
+        seasonAdapter = SeasonAdapter(keys, ::seasonLabel) { showSeason(it) }
+        seasonTabs.adapter = seasonAdapter
+        showSeason(playTarget?.season ?: keys.first())
     }
 
     private fun seasonLabel(s: Int) = if (s > 0) "Temporada $s" else "Episódios"
 
-    private fun chooseSeason() {
-        val keys = byseason.keys.toList()
-        AlertDialog.Builder(this)
-            .setTitle("Temporadas")
-            .setItems(keys.map(::seasonLabel).toTypedArray()) { _, i -> showSeason(keys[i]) }
-            .show()
-    }
-
     private fun showSeason(s: Int) {
+        if (s == season && episodeList.adapter != null) return
         season = s
-        findViewById<TextView>(R.id.btnSeason).text = seasonLabel(s) + "   \u25BE"
+        seasonAdapter?.setSelected(s)
         episodeList.adapter = EpisodeAdapter(byseason[s].orEmpty(), history, { backdropUrl }) { ep -> playEpisode(ep, 0L) }
         episodeList.scrollToPosition(0)
+    }
+
+    /** Abas de temporada (estilo tvOS): ao passar o foco a lista de episódios troca; OK também escolhe. */
+    private class SeasonAdapter(
+        val keys: List<Int>, val label: (Int) -> String, val onPick: (Int) -> Unit
+    ) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+        private var selected = Int.MIN_VALUE
+        private var rv: RecyclerView? = null
+
+        override fun getItemCount() = keys.size
+        override fun onAttachedToRecyclerView(r: RecyclerView) { rv = r }
+        override fun onDetachedFromRecyclerView(r: RecyclerView) { if (rv === r) rv = null }
+
+        override fun onCreateViewHolder(p: ViewGroup, t: Int): RecyclerView.ViewHolder {
+            val v = LayoutInflater.from(p.context).inflate(R.layout.item_season, p, false)
+            val h = object : RecyclerView.ViewHolder(v) {}
+            v.setOnClickListener { val i = h.bindingAdapterPosition; if (i != RecyclerView.NO_POSITION) onPick(keys[i]) }
+            v.setOnFocusChangeListener { _, focused ->
+                val i = h.bindingAdapterPosition
+                if (focused && i != RecyclerView.NO_POSITION) onPick(keys[i])
+            }
+            return h
+        }
+
+        override fun onBindViewHolder(h: RecyclerView.ViewHolder, i: Int) {
+            (h.itemView as TextView).text = label(keys[i])
+            h.itemView.isActivated = keys[i] == selected
+        }
+
+        fun setSelected(key: Int) {
+            if (key == selected) return
+            val old = keys.indexOf(selected); selected = key; val now = keys.indexOf(key)
+            val apply = { if (old >= 0) notifyItemChanged(old); if (now >= 0) notifyItemChanged(now) }
+            val r = rv
+            if (r != null && (r.isComputingLayout || r.isLayoutRequested)) r.post { apply() } else apply()
+        }
     }
 
     private fun playEpisode(ep: Episode, startMs: Long) {
@@ -255,17 +277,8 @@ class DetailsActivity : AppCompatActivity() {
         startActivity(VodPlayerActivity.intent(this, item, url, tab = 1, startMs = pos))
     }
 
-    override fun onPause() {
-        BackdropFx.stop(findViewById(R.id.backdrop))
-        super.onPause()
-    }
-
     override fun onResume() {
         super.onResume()
-        findViewById<ImageView>(R.id.backdrop).let { bd ->
-            val d = bd.drawable
-            if (d != null && d.intrinsicWidth >= d.intrinsicHeight) BackdropFx.start(bd, durationMs = 18_000L)
-        }
         // voltou do player: atualiza as barras de progresso e o botão "Continuar assistindo"
         episodeList.adapter?.notifyDataSetChanged()
         if (item.isSeries && byseason.isNotEmpty()) {
@@ -291,9 +304,9 @@ class DetailsActivity : AppCompatActivity() {
 
         class VH(v: View) : RecyclerView.ViewHolder(v) {
             val image: ImageView = v.findViewById(R.id.epImage)
-            val number: TextView = v.findViewById(R.id.epNumber)
-            val rating: TextView = v.findViewById(R.id.epRating)
             val title: TextView = v.findViewById(R.id.epTitle)
+            val plot: TextView = v.findViewById(R.id.epPlot)
+            val meta: TextView = v.findViewById(R.id.epMeta)
             val progress: ProgressBar = v.findViewById(R.id.epProgress)
         }
 
@@ -301,7 +314,7 @@ class DetailsActivity : AppCompatActivity() {
 
         override fun onCreateViewHolder(p: ViewGroup, t: Int): VH {
             val h = VH(LayoutInflater.from(p.context).inflate(R.layout.item_episode, p, false))
-            val radius = 14f * p.resources.displayMetrics.density
+            val radius = 18f * p.resources.displayMetrics.density
             h.itemView.outlineProvider = object : ViewOutlineProvider() {
                 override fun getOutline(view: View, outline: Outline) {
                     outline.setRoundRect(0, 0, view.width, view.height, radius)
@@ -313,7 +326,7 @@ class DetailsActivity : AppCompatActivity() {
                 if (pos != RecyclerView.NO_POSITION) onClick(items[pos])
             }
             h.itemView.setOnFocusChangeListener { v, focused ->
-                val s = if (focused) 1.08f else 1f
+                val s = if (focused) 1.06f else 1f
                 v.animate().scaleX(s).scaleY(s).setDuration(120).start()
                 v.translationZ = if (focused) 8f else 0f
             }
@@ -322,12 +335,11 @@ class DetailsActivity : AppCompatActivity() {
 
         override fun onBindViewHolder(h: VH, i: Int) {
             val ep = items[i]
-            h.number.text = "Episódio ${ep.number}"
-            h.title.text = ep.title.ifBlank { "Episódio ${ep.number}" }
-            h.rating.apply {
-                text = if (ep.rating.isNotBlank()) "${ep.rating} ★" else ""
-                visibility = if (ep.rating.isNotBlank()) View.VISIBLE else View.GONE
-            }
+            val name = ep.title.ifBlank { "Episódio ${ep.number}" }
+            h.title.text = if (ep.number > 0 && !name.trimStart().startsWith("${ep.number}")) "${ep.number}. $name" else name
+            h.plot.text = ep.plot.ifBlank { "Sem sinopse disponível." }
+            h.meta.text = listOf(ep.meta, ep.rating.takeIf { it.isNotBlank() }?.let { "$it \u2605" }.orEmpty())
+                .filter { it.isNotBlank() }.joinToString("  \u2022  ")
             val img = ep.image.ifBlank { fallback().orEmpty() }
             if (img.isBlank()) h.image.setImageResource(R.drawable.bg_placeholder)
             else h.image.load(img) {

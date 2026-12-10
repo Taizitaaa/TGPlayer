@@ -18,10 +18,13 @@ import com.xtreamtv.R
  * Fileira de elenco: foto redonda + nome. Sem foto (lista sem TMDB) mostra o ícone de perfil.
  * Reaproveita as mesmas views a cada troca de item (sem criar objetos novos na rolagem).
  */
-class CastStrip(private val box: LinearLayout, private val max: Int = 7) {
+class CastStrip(
+    private val box: LinearLayout, private val max: Int = 7,
+    faceDp: Int = 44, slotDp: Int = 64, private val textSp: Float = 9f
+) {
     private val d = box.resources.displayMetrics.density
-    private val faceSize = (44 * d).toInt()
-    private val slotW = (64 * d).toInt()
+    private val faceSize = (faceDp * d).toInt()
+    private val slotW = (slotDp * d).toInt()
 
     private class Slot(val root: LinearLayout, val face: ImageView, val name: TextView)
     private val slots = ArrayList<Slot>()
@@ -39,7 +42,7 @@ class CastStrip(private val box: LinearLayout, private val max: Int = 7) {
                 maxLines = 2
                 ellipsize = android.text.TextUtils.TruncateAt.END
                 setTextColor(0xFFD0D0D0.toInt())
-                textSize = 9f
+                textSize = textSp
                 setShadowLayer(3f, 0f, 1f, 0xFF000000.toInt())
                 setPadding((2 * d).toInt(), 0, (2 * d).toInt(), 0)
             }

@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Detalhes de filme e série: capa grande, título, sinopse, botão e (séries) episódios em cards -->
+<!-- Detalhes de filme e série (estilo tvOS): fundo colorido desfocado, título grande, sinopse, botão,
+     abas de temporada, episódios em cards de vidro e elenco em círculos. A tela inteira rola na vertical. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
@@ -15,61 +16,68 @@
     <View
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:background="@drawable/bg_hero_scrim_h" />
+        android:background="@drawable/bg_details_scrim" />
 
-    <View
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:background="@drawable/bg_hero_scrim_v" />
-
-    <LinearLayout
+    <ScrollView
+        android:id="@+id/detailsScroll"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:clipChildren="false"
-        android:orientation="vertical"
-        android:paddingTop="20dp"
-        android:paddingBottom="16dp">
+        android:clipToPadding="false"
+        android:fillViewport="true"
+        android:scrollbars="none">
 
-        <!-- voltar -->
-        <TextView
-            android:id="@+id/btnBack"
-            android:layout_width="wrap_content"
-            android:layout_height="34dp"
-            android:layout_marginStart="40dp"
-            android:background="@drawable/bg_chip"
-            android:clickable="true"
-            android:focusable="true"
-            android:gravity="center"
-            android:paddingStart="16dp"
-            android:paddingEnd="18dp"
-            android:text="\u2039   Voltar"
-            android:textColor="@color/pb_ink"
-            android:textSize="13sp" />
-
-        <View
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="1" />
-
-        <!-- destaque: informações à esquerda, botão à direita -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:gravity="bottom"
-            android:orientation="horizontal"
-            android:paddingStart="40dp"
-            android:paddingEnd="40dp">
+            android:clipChildren="false"
+            android:orientation="vertical"
+            android:paddingTop="20dp"
+            android:paddingBottom="40dp">
 
+            <!-- voltar -->
+            <TextView
+                android:id="@+id/btnBack"
+                android:layout_width="wrap_content"
+                android:layout_height="34dp"
+                android:layout_marginStart="48dp"
+                android:background="@drawable/bg_chip"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:paddingStart="16dp"
+                android:paddingEnd="18dp"
+                android:text="\u2039   Voltar"
+                android:textColor="@color/pb_ink"
+                android:textSize="13sp" />
+
+            <!-- título grande + informações + sinopse + botão -->
             <LinearLayout
-                android:layout_width="0dp"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_weight="1"
+                android:layout_marginTop="14dp"
                 android:orientation="vertical"
-                android:paddingEnd="32dp">
+                android:paddingStart="48dp"
+                android:paddingEnd="200dp">
+
+                <TextView
+                    android:id="@+id/txtTitle"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:fontFamily="sans-serif-black"
+                    android:maxLines="2"
+                    android:shadowColor="#66000000"
+                    android:shadowRadius="12"
+                    android:textAllCaps="true"
+                    android:textColor="#FFFFFFFF"
+                    android:textSize="44sp"
+                    android:textStyle="italic" />
 
                 <LinearLayout
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
                     android:gravity="center_vertical"
                     android:orientation="horizontal">
 
@@ -117,7 +125,7 @@
                         android:id="@+id/txtMeta"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:textColor="@color/pb_muted"
+                        android:textColor="#CCFFFFFF"
                         android:textSize="13sp" />
                 </LinearLayout>
 
@@ -125,21 +133,10 @@
                     android:id="@+id/txtNow"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp"
-                    android:textColor="@color/pb_muted"
+                    android:layout_marginTop="8dp"
+                    android:textColor="#CCFFFFFF"
                     android:textSize="12sp"
                     android:visibility="gone" />
-
-                <TextView
-                    android:id="@+id/txtTitle"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
-                    android:ellipsize="end"
-                    android:maxLines="2"
-                    android:textColor="@color/pb_ink"
-                    android:textSize="34sp"
-                    android:textStyle="bold" />
 
                 <TextView
                     android:id="@+id/txtPlot"
@@ -153,102 +150,105 @@
                     android:textSize="14sp" />
 
                 <TextView
-                    android:id="@+id/txtCast"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:ellipsize="end"
-                    android:maxLines="1"
-                    android:textColor="@color/pb_muted"
-                    android:textSize="12sp"
-                    android:visibility="gone" />
-
-                <TextView
                     android:id="@+id/txtDirector"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="2dp"
+                    android:layout_marginTop="6dp"
                     android:ellipsize="end"
                     android:maxLines="1"
-                    android:textColor="@color/pb_muted"
+                    android:textColor="#CCFFFFFF"
                     android:textSize="12sp"
                     android:visibility="gone" />
+
+                <TextView
+                    android:id="@+id/btnPlay"
+                    style="@style/PbButton"
+                    android:layout_height="42dp"
+                    android:layout_marginTop="14dp"
+                    android:text="\u25B6  Assistir" />
             </LinearLayout>
 
-            <TextView
-                android:id="@+id/btnPlay"
-                style="@style/PbButton"
-                android:layout_height="42dp"
-                android:text="\u25B6  Assistir" />
-        </LinearLayout>
-
-        <!-- episódios (só séries) -->
-        <LinearLayout
-            android:id="@+id/episodesBox"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="14dp"
-            android:clipChildren="false"
-            android:orientation="vertical"
-            android:visibility="gone">
-
+            <!-- temporadas e episódios (só séries) -->
             <LinearLayout
+                android:id="@+id/episodesBox"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:gravity="center_vertical"
-                android:orientation="horizontal"
-                android:paddingStart="40dp"
-                android:paddingEnd="40dp">
-
-                <TextView
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:text="Episódios"
-                    android:textColor="@color/pb_ink"
-                    android:textSize="20sp"
-                    android:textStyle="bold" />
-
-                <TextView
-                    android:id="@+id/btnSeason"
-                    android:layout_width="wrap_content"
-                    android:layout_height="34dp"
-                    android:background="@drawable/bg_chip"
-                    android:clickable="true"
-                    android:focusable="true"
-                    android:gravity="center"
-                    android:paddingStart="16dp"
-                    android:paddingEnd="16dp"
-                    android:textColor="@color/pb_ink"
-                    android:textSize="13sp"
-                    android:visibility="gone" />
-            </LinearLayout>
-
-            <FrameLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content">
+                android:layout_marginTop="22dp"
+                android:clipChildren="false"
+                android:orientation="vertical"
+                android:visibility="gone">
 
                 <androidx.recyclerview.widget.RecyclerView
-                    android:id="@+id/episodeList"
+                    android:id="@+id/seasonTabs"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:clipChildren="false"
                     android:clipToPadding="false"
-                    android:paddingStart="40dp"
-                    android:paddingTop="12dp"
-                    android:paddingEnd="40dp"
-                    android:paddingBottom="6dp" />
+                    android:paddingStart="42dp"
+                    android:paddingEnd="48dp" />
+
+                <FrameLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content">
+
+                    <androidx.recyclerview.widget.RecyclerView
+                        android:id="@+id/episodeList"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:clipChildren="false"
+                        android:clipToPadding="false"
+                        android:paddingStart="48dp"
+                        android:paddingTop="16dp"
+                        android:paddingEnd="48dp"
+                        android:paddingBottom="12dp" />
+
+                    <TextView
+                        android:id="@+id/txtEmpty"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="48dp"
+                        android:layout_marginTop="24dp"
+                        android:text="Carregando episódios…"
+                        android:textColor="#CCFFFFFF"
+                        android:textSize="14sp" />
+                </FrameLayout>
+            </LinearLayout>
+
+            <!-- elenco -->
+            <LinearLayout
+                android:id="@+id/castBox"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                android:orientation="vertical"
+                android:visibility="gone">
 
                 <TextView
-                    android:id="@+id/txtEmpty"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="40dp"
-                    android:layout_marginTop="24dp"
-                    android:text="Carregando episódios…"
-                    android:textColor="@color/pb_muted"
-                    android:textSize="14sp" />
-            </FrameLayout>
+                    android:layout_marginStart="48dp"
+                    android:text="Elenco"
+                    android:textColor="#B3FFFFFF"
+                    android:textSize="20sp"
+                    android:textStyle="bold" />
+
+                <HorizontalScrollView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:focusable="false"
+                    android:overScrollMode="never"
+                    android:scrollbars="none">
+
+                    <LinearLayout
+                        android:id="@+id/castRow"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:paddingStart="48dp"
+                        android:paddingEnd="48dp" />
+                </HorizontalScrollView>
+            </LinearLayout>
         </LinearLayout>
-    </LinearLayout>
+    </ScrollView>
 </FrameLayout>

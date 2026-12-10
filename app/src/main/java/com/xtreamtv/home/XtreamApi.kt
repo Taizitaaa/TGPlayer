@@ -477,11 +477,28 @@ class XtreamApi(
                     title = it.str("title"),
                     stream = StreamRef("$base/series/$user/$pass/${it.str("id")}.$ext"),
                     image = einfo?.str("movie_image").orEmpty(),
-                    rating = einfo?.str("rating").orEmpty().takeIf { r -> r.isNotBlank() && r != "0" && r != "0.0" }.orEmpty()
+                    rating = einfo?.str("rating").orEmpty().takeIf { r -> r.isNotBlank() && r != "0" && r != "0.0" }.orEmpty(),
+                    plot = einfo?.str("plot").orEmpty(),
+                    meta = episodeMeta(einfo)
                 )
             }
         }
         return out.sortedWith(compareBy({ it.season }, { it.number }))
+    }
+
+    /** "36 min  •  27 ago. 2021" a partir do "info" do episódio (duração e data de lançamento, o que houver). */
+    private fun episodeMeta(info: JSONObject?): String {
+        if (info == null) return ""
+        val secs = info.str("duration_secs").toLongOrNull()
+            ?: info.str("duration").split(":").mapNotNull { it.toLongOrNull() }.takeIf { it.size == 3 }
+                ?.let { it[0] * 3600 + it[1] * 60 + it[2] }
+        val dur = secs?.takeIf { it >= 60 }?.let { val m = it / 60; if (m >= 60) "${m / 60}h ${m % 60}min" else "$m min" }
+        val raw = info.str("releasedate").ifBlank { info.str("release_date") }.ifBlank { info.str("air_date") }
+        val date = runCatching {
+            val d = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).parse(raw.take(10))
+            java.text.SimpleDateFormat("d MMM yyyy", java.util.Locale.getDefault()).format(d!!)
+        }.getOrNull()
+        return listOfNotNull(dur, date).joinToString("  \u2022  ")
     }
 
     private fun group(
@@ -545,5 +562,7 @@ data class SeriesRef(val seriesId: String, val episodes: List<Episode> = emptyLi
 data class Episode(
     val season: Int, val number: Int, val title: String, val stream: StreamRef,
     val image: String = "",      // miniatura do episódio, se o servidor trouxer
-    val rating: String = ""      // nota do episódio, se houver
+    val rating: String = "",     // nota do episódio, se houver
+    val plot: String = "",       // sinopse do episódio, se o servidor trouxer
+    val meta: String = ""        // "36 min  •  27 ago. 2021", já formatado
 )
