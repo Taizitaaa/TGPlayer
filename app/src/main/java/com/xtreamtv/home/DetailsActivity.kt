@@ -474,8 +474,7 @@ class DetailsActivity : AppCompatActivity() {
         class VH(v: View) : RecyclerView.ViewHolder(v) {
             val image: ImageView = v.findViewById(R.id.epImage)
             val title: TextView = v.findViewById(R.id.epTitle)
-            val plot: TextView = v.findViewById(R.id.epPlot)
-            val meta: TextView = v.findViewById(R.id.epMeta)
+            val card: View = v.findViewById(R.id.epCard)
             val progress: ProgressBar = v.findViewById(R.id.epProgress)
         }
 
@@ -483,19 +482,19 @@ class DetailsActivity : AppCompatActivity() {
 
         override fun onCreateViewHolder(p: ViewGroup, t: Int): VH {
             val h = VH(LayoutInflater.from(p.context).inflate(R.layout.item_episode, p, false))
-            val radius = 18f * p.resources.displayMetrics.density
-            h.itemView.outlineProvider = object : ViewOutlineProvider() {
+            val radius = 16f * p.resources.displayMetrics.density
+            h.card.outlineProvider = object : ViewOutlineProvider() {
                 override fun getOutline(view: View, outline: Outline) {
                     outline.setRoundRect(0, 0, view.width, view.height, radius)
                 }
             }
-            h.itemView.clipToOutline = true
+            h.card.clipToOutline = true
             h.itemView.setOnClickListener {
                 val pos = h.bindingAdapterPosition
                 if (pos != RecyclerView.NO_POSITION) onClick(items[pos])
             }
             h.itemView.setOnFocusChangeListener { v, focused ->
-                val s = if (focused) 1.06f else 1f
+                val s = if (focused) 1.07f else 1f
                 v.animate().scaleX(s).scaleY(s).setDuration(120).start()
                 v.translationZ = if (focused) 8f else 0f
             }
@@ -505,10 +504,7 @@ class DetailsActivity : AppCompatActivity() {
         override fun onBindViewHolder(h: VH, i: Int) {
             val ep = items[i]
             val name = ep.title.ifBlank { "Episódio ${ep.number}" }
-            h.title.text = if (ep.number > 0 && !name.trimStart().startsWith("${ep.number}")) "${ep.number}. $name" else name
-            h.plot.text = ep.plot.ifBlank { "Sem sinopse disponível." }
-            h.meta.text = listOf(ep.meta, ep.rating.takeIf { it.isNotBlank() }?.let { "$it \u2605" }.orEmpty())
-                .filter { it.isNotBlank() }.joinToString("  \u2022  ")
+            h.title.text = if (ep.number > 0 && !name.trimStart().startsWith("${ep.number}")) "${ep.number} \u00B7 $name" else name
             val img = ep.image.ifBlank { fallback().orEmpty() }
             if (img.isBlank()) h.image.setImageResource(R.drawable.bg_placeholder)
             else h.image.load(img) {
