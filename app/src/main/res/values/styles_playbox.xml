@@ -46,15 +46,19 @@
         <item name="android:importantForAccessibility">no</item>
     </style>
     <!-- versão horizontal do item (pílula no topo) -->
+    <!-- botão da pílula do topo: 36dp (ícone de 18dp) -->
     <style name="PbRailBtnH" parent="PbRailBtn">
+        <item name="android:layout_width">36dp</item>
+        <item name="android:layout_height">36dp</item>
+        <item name="android:padding">9dp</item>
         <item name="android:layout_marginTop">0dp</item>
-        <item name="android:layout_marginStart">6dp</item>
+        <item name="android:layout_marginStart">4dp</item>
     </style>
     <style name="PbRailDividerH">
         <item name="android:layout_width">1dp</item>
-        <item name="android:layout_height">20dp</item>
-        <item name="android:layout_marginStart">10dp</item>
-        <item name="android:layout_marginEnd">4dp</item>
+        <item name="android:layout_height">16dp</item>
+        <item name="android:layout_marginStart">7dp</item>
+        <item name="android:layout_marginEnd">3dp</item>
         <item name="android:background">#1FFFFFFF</item>
         <item name="android:importantForAccessibility">no</item>
     </style>

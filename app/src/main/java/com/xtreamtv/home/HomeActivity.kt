@@ -799,11 +799,47 @@ class HomeActivity : AppCompatActivity() {
         }
     }
 
+    private var navbarScaleApplied = -1f
+
+    /**
+     * Redimensiona a pílula do topo conforme Configurações › Barra do topo. Os valores base (escala 1.0) são os do
+     * layout: botões de 36dp com ícone de 18dp, avatar de 28dp, divisórias de 16dp e padding de 5/8dp.
+     */
+    private fun applyNavbarSize() {
+        val sc = prefs.navbarScale
+        if (sc == navbarScaleApplied) return
+        navbarScaleApplied = sc
+        val d = resources.displayMetrics.density
+        fun px(dp: Float) = (dp * sc * d).toInt()
+        val bar = findViewById<GlassBlurLinearLayout>(R.id.sideMenu)
+        bar.setPadding(px(5f), px(5f), px(8f), px(5f))
+        for (i in 0 until bar.childCount) {
+            val v = bar.getChildAt(i)
+            val lp = v.layoutParams as android.widget.LinearLayout.LayoutParams
+            when {
+                v.id == R.id.btnProfile -> {
+                    lp.width = px(28f); lp.height = px(28f); lp.marginStart = px(8f)
+                }
+                v is android.widget.ImageButton -> {
+                    lp.width = px(36f); lp.height = px(36f); lp.marginStart = px(4f)
+                    val pad = px(9f); v.setPadding(pad, pad, pad, pad)
+                }
+                else -> {                                   // divisória
+                    lp.height = px(16f); lp.marginStart = px(7f); lp.marginEnd = px(3f)
+                }
+            }
+            v.layoutParams = lp
+        }
+        if (currentTab >= 0) applyContentTop()
+    }
+
     /** Onde começam as fileiras/grade: abaixo do destaque (Início) ou do painel de sinopse e elenco. */
     private fun applyContentTop() {
         val d = resources.displayMetrics.density
         val poster = currentTab == 1 || currentTab == 2       // grade de pôsteres logo abaixo da barra do topo
-        val top = if (currentTab == HOME) 306 else if (poster) 64 else if (prefs.showCast) 262 else 204
+        // na grade de pôsteres a barra fica logo acima: acompanha o tamanho escolhido (46dp na escala 1.0)
+        val barExtra = if (poster) (46 * (prefs.navbarScale - 1f)).toInt() else 0
+        val top = if (currentTab == HOME) 306 else if (poster) 64 + barExtra else if (prefs.showCast) 262 else 204
         (rowsList.layoutParams as FrameLayout.LayoutParams).topMargin = (top * d).toInt()
         (gridList.layoutParams as FrameLayout.LayoutParams).topMargin = ((top - 20) * d).toInt()
         // Filmes e Séries: fundo grafite em degradê (como no tvOS); as outras abas ficam no preto
@@ -1052,6 +1088,7 @@ class HomeActivity : AppCompatActivity() {
 
     override fun onStart() {
         super.onStart()
+        applyNavbarSize()                                                  // tamanho da barra mudou em Configurações?
         findViewById<GlassBlurLinearLayout>(R.id.sideMenu).reloadBlur()   // nível de desfoque mudou em Configurações?
         trailer.resume()
         if (currentTab == HOME) startHeroTicker()

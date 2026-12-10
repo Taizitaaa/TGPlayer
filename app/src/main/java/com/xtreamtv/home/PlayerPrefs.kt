@@ -39,4 +39,21 @@ class PlayerPrefs(ctx: Context) {
     var glassBlur: Int
         get() = sp.getInt("glass_blur", 5).coerceIn(1, 8)
         set(v) = sp.edit().putInt("glass_blur", v.coerceIn(1, 8)).apply()
+
+    /** Tamanho da barra do topo (pílula de navegação): índice em [NAVBAR_SIZES]. Padrão = Média. */
+    var navbarSize: Int
+        get() = sp.getInt("navbar_size", 1).coerceIn(0, NAVBAR_SIZES.lastIndex)
+        set(v) = sp.edit().putInt("navbar_size", v.coerceIn(0, NAVBAR_SIZES.lastIndex)).apply()
+
+    val navbarScale: Float get() = NAVBAR_SIZES[navbarSize].second
+
+    companion object {
+        /** Nome e escala de cada tamanho (1.0 = botões de 36dp, barra de 46dp de altura). */
+        val NAVBAR_SIZES = listOf(
+            "Pequena" to 0.85f,
+            "Média" to 1.0f,
+            "Grande" to 1.2f,
+            "Muito grande" to 1.4f
+        )
+    }
 }

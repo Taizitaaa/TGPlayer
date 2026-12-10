@@ -155,10 +155,10 @@
         app:glassRadius="100dp"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingStart="6dp"
-        android:paddingTop="6dp"
-        android:paddingEnd="10dp"
-        android:paddingBottom="6dp">
+        android:paddingStart="5dp"
+        android:paddingTop="5dp"
+        android:paddingEnd="8dp"
+        android:paddingBottom="5dp">
 
         <ImageButton android:id="@+id/btnSearch" style="@style/PbRailBtnH"
             android:contentDescription="Buscar" android:src="@drawable/ic_search" />
@@ -180,7 +180,8 @@
             android:contentDescription="Configurações" android:src="@drawable/ic_settings" />
 
         <ImageButton android:id="@+id/btnProfile" style="@style/PbRoundBtn"
-            android:layout_marginStart="10dp"
+            android:layout_width="28dp" android:layout_height="28dp"
+            android:layout_marginStart="8dp"
             android:background="@drawable/bg_square_btn" android:scaleType="fitXY"
             android:contentDescription="Perfil" android:padding="0dp" android:src="@drawable/ic_avatar" />
     </com.xtreamtv.home.GlassBlurLinearLayout>

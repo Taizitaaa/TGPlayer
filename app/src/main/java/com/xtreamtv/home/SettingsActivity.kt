@@ -38,6 +38,15 @@ class SettingsActivity : AppCompatActivity() {
         castLabel()
         btnCast.setOnClickListener { prefs.showCast = !prefs.showCast; castLabel() }
 
+        // tamanho da barra do topo: cada OK passa para o próximo tamanho (volta ao primeiro depois do último)
+        val btnNavbar = findViewById<TextView>(R.id.btnNavbarSize)
+        fun navbarLabel() { btnNavbar.text = "Tamanho da barra: " + PlayerPrefs.NAVBAR_SIZES[prefs.navbarSize].first }
+        navbarLabel()
+        btnNavbar.setOnClickListener {
+            prefs.navbarSize = (prefs.navbarSize + 1) % PlayerPrefs.NAVBAR_SIZES.size
+            navbarLabel()
+        }
+
         findViewById<TextView>(R.id.btnHidden).setOnClickListener { showHidden() }
         findViewById<TextView>(R.id.btnSaveTmdb).setOnClickListener { saveTmdb() }
         findViewById<TextView>(R.id.btnChangeList).setOnClickListener {
