@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Destaque: a base da imagem se dissolve no fundo desfocado (tom parecido com o dele, sem corte seco) -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android">
-    <gradient android:angle="270" android:startColor="#001E2329" android:centerColor="#3D1E2329"
-        android:endColor="#731E2329" />
+    <gradient android:angle="270" android:startColor="#00141414" android:centerColor="#3D141414"
+        android:endColor="#73141414" />
 </shape>

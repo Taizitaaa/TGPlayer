@@ -64,7 +64,6 @@ class HomeActivity : AppCompatActivity() {
         val item = pendingFocus ?: return@Runnable
         if (item === shownFocus) return@Runnable
         shownFocus = item
-        setAmbient(item.imageUrl)             // o fundo muda a cada card em foco, em todas as abas
         findViewById<TextView>(R.id.txtGenres).text = item.subtitle
         findViewById<TextView>(R.id.txtTitle).text = item.title
         // sinopse e elenco: o que o item já traz agora; o resto chega do servidor/TMDB quando o foco assenta
@@ -105,15 +104,6 @@ class HomeActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
-
-        // fundo como no rivo.st: a imagem do item em foco, bem desfocada e escurecida, atrás da tela toda
-        findViewById<ImageView>(R.id.backdrop).also { bg ->
-            val sat = android.graphics.ColorMatrix().apply { setSaturation(1.7f) }
-            bg.colorFilter = android.graphics.ColorMatrixColorFilter(sat)
-            if (android.os.Build.VERSION.SDK_INT >= 31 && !Perf.lowRam(this)) {
-                bg.setRenderEffect(android.graphics.RenderEffect.createBlurEffect(80f, 80f, android.graphics.Shader.TileMode.CLAMP))
-            }
-        }
 
         store = SourceStore(this)
         history = WatchHistory(this)
@@ -387,17 +377,6 @@ class HomeActivity : AppCompatActivity() {
     }
 
     private var detailImageUrl: String? = null
-    private var ambientUrl: String? = null
-
-    /** Fundo desfocado da tela: a imagem vem pequena (96x54), o que já borra; em TVs com Android 12+ ainda leva blur de GPU. */
-    private fun setAmbient(url: String?) {
-        if (url.isNullOrBlank() || url == ambientUrl) return
-        ambientUrl = url
-        findViewById<ImageView>(R.id.backdrop).load(url) {
-            size(96, 54)
-            crossfade(600)
-        }
-    }
 
     /** Limpa a imagem do painel (e cancela o pedido em andamento, para a anterior não aparecer atrasada). */
     private fun clearDetailImage() {
@@ -454,7 +433,7 @@ class HomeActivity : AppCompatActivity() {
         ).joinToString("  ·  ")
         findViewById<TextView>(R.id.heroMeta).text = meta
         findViewById<TextView>(R.id.heroAge).apply {
-            val age = info?.ageRating?.trim().orEmpty()
+            val age = info?.ageRating?.trim().orEmpty().takeUnless { it.equals("L", ignoreCase = true) }.orEmpty()   // "L" (livre) não aparece
             text = if (age.all(Char::isDigit) && age != "0") "$age+" else age
             visibility = if (age.isBlank()) View.GONE else View.VISIBLE
         }
@@ -476,7 +455,6 @@ class HomeActivity : AppCompatActivity() {
             iv.setImageDrawable(null)
             return
         }
-        if (ambientUrl == null) setAmbient(img)      // só o primeiro fundo vem do destaque; depois ele muda ao passar pelos cards
         iv.load(img) {
             crossfade(700)
             listener(object : ImageRequest.Listener {

@@ -6,14 +6,6 @@
     android:layout_height="match_parent"
     android:background="@color/pb_bg">
 
-    <ImageView
-        android:id="@+id/backdrop"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:alpha="0.9"
-        android:importantForAccessibility="no"
-        android:scaleType="centerCrop" />
-
     <!-- Início: destaque de ponta a ponta, a imagem se dissolve no fundo (esquerda, topo e base) -->
     <LinearLayout
         android:id="@+id/heroBox"

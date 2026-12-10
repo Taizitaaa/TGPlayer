@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- Fundo principal: base neutra que ocupa a maior parte da tela -->
-    <color name="pb_bg">#FF1E2329</color>
+    <color name="pb_bg">#FF141414</color>
     <!-- Superfícies elevadas (camadas): #181818 -> #262626 -->
-    <color name="pb_panel">#FF23272F</color>
-    <color name="pb_surface">#FF2C313A</color>
+    <color name="pb_panel">#FF1F1F1F</color>
+    <color name="pb_surface">#FF2A2A2A</color>
     <!-- Tipografia: títulos em branco, textos secundários em cinza claro -->
     <color name="pb_ink">#FFF5F6F8</color>
     <color name="pb_muted">#8CEBEEF5</color>

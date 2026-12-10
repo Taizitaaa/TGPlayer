@@ -267,7 +267,7 @@ class ContentRepository(private val ctx: Context, private val cfg: SourceConfig)
         val entries = loadM3u().filter { it.kind == kind }
         return entries.groupBy { it.group }.map { (group, list) ->
             val items = if (kind == Kind.SERIES) seriesItems(list, group) else list.map {
-                HomeItem(id = it.url, title = it.name, subtitle = group, imageUrl = it.logo,
+                HomeItem(id = it.url, title = if (kind == Kind.LIVE) it.name else stripAgeTag(it.name), subtitle = group, imageUrl = it.logo,
                     payload = StreamRef(it.url, it.tvgId.orEmpty()))
             }
             HomeRow(group, "", RowStyle.POSTER, items)
@@ -281,7 +281,7 @@ class ContentRepository(private val ctx: Context, private val cfg: SourceConfig)
                 val (s, e) = M3uParser.seasonEpisode(it.name)
                 Episode(s, e, it.name, StreamRef(it.url))
             }.sortedWith(compareBy({ it.season }, { it.number }))
-            HomeItem(id = title, title = title, subtitle = group, imageUrl = eps.first().logo,
+            HomeItem(id = title, title = stripAgeTag(title), subtitle = group, imageUrl = eps.first().logo,
                 isSeries = true, payload = SeriesRef(title, episodes))
         }
 }

@@ -332,7 +332,7 @@ class XtreamApi(
                 val ext = v[5].ifBlank { "mp4" }
                 out += HomeItem(
                     id = v[0],
-                    title = v[1],
+                    title = stripAgeTag(v[1]),
                     subtitle = cats[v[2]].orEmpty(),
                     imageUrl = v[3].ifBlank { null },
                     description = v[4].takeIf { it.isNotBlank() && it != "0" }?.let { "Nota $it" }.orEmpty(),
@@ -358,7 +358,7 @@ class XtreamApi(
             r.forEachObject(arrayOf("series_id", "name", "category_id", "genre", "cover", "plot", "last_modified")) { v ->
                 out += HomeItem(
                     id = v[0],
-                    title = v[1],
+                    title = stripAgeTag(v[1]),
                     subtitle = v[3].ifBlank { cats[v[2]].orEmpty() },
                     imageUrl = v[4].ifBlank { null },
                     description = v[5].take(PLOT_MAX),     // sinopses longas de milhares de séries pesam na memória
@@ -510,6 +510,12 @@ private val UA_FALLBACKS = listOf(
  * Limpa o que o usuário digitou como servidor: adiciona http:// se faltar, e remove
  * /player_api.php, /get.php, /c, parâmetros e barras finais.
  */
+private val AGE_L_TAG = Regex("""(?i)\s*[(\[]\s*L\s*[)\]]|\s+[-|]\s*L\s*$""")
+
+/** Tira do título dos filmes/séries a marca "(L)" / "[L]" (classificação "livre") que algumas listas colam no nome. */
+fun stripAgeTag(title: String): String =
+    title.replace(AGE_L_TAG, "").trim().ifBlank { title }
+
 fun normalizeServer(raw: String): String {
     var s = raw.trim()
     if (s.isEmpty()) return s

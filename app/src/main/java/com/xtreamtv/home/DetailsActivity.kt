@@ -125,7 +125,7 @@ class DetailsActivity : AppCompatActivity() {
             }
         }
         findViewById<TextView>(R.id.txtAge).apply {
-            val age = info.ageRating.trim()
+            val age = info.ageRating.trim().takeUnless { it.equals("L", ignoreCase = true) }.orEmpty()   // "L" (livre) não aparece
             if (age.isNotBlank()) {
                 text = if (age.all(Char::isDigit) && age != "0") "$age+" else age
                 visibility = View.VISIBLE
