@@ -104,7 +104,7 @@ class DetailsActivity : AppCompatActivity() {
         val trailerBtn = findViewById<View>(R.id.btnTrailer)
         trailerBtn.setOnClickListener { toggleTrailer() }
         trailer.onFailed = { Toast.makeText(this, "Trailer indisponível para este título.", Toast.LENGTH_SHORT).show() }
-        findViewById<View>(R.id.btnRestart).setOnClickListener { onRestart() }
+        findViewById<View>(R.id.btnRestart).setOnClickListener { restartFromBeginning() }
         // voltar o foco para os botões do topo traz a tela de volta ao começo
         listOf<View>(play, trailerBtn, findViewById(R.id.btnRestart), findViewById(R.id.btnBack)).forEach { v ->
             v.setOnFocusChangeListener { _, focused -> if (focused) scroll.smoothScrollTo(0, 0) }
@@ -238,7 +238,7 @@ class DetailsActivity : AppCompatActivity() {
     }
 
     /** "Do início": toca de novo desde o começo, ignorando onde a pessoa tinha parado. */
-    private fun onRestart() {
+    private fun restartFromBeginning() {
         if (item.isSeries) { playTarget?.let { playEpisode(it, 0L, fresh = true) }; return }
         val url = streamUrl ?: return
         startActivity(VodPlayerActivity.intent(this, item, url, tab = 1, startMs = 0L))
