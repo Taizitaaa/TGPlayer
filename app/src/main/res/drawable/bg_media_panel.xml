@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Painel de informações técnicas: vidro escuro; com o foco a borda fica mais clara -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_focused="true"><shape><solid android:color="#40FFFFFF" /><stroke android:width="2dp" android:color="#E6FFFFFF" /><corners android:radius="28dp" /></shape></item>
+    <item><shape><solid android:color="#33000000" /><stroke android:width="1dp" android:color="#26FFFFFF" /><corners android:radius="28dp" /></shape></item>
+</selector>

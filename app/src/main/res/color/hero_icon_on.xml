@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Botão redondo ligado (assistido, na lista, favorito): dourado; com o foco fica escuro sobre o fundo branco -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:color="#FF141414" android:state_focused="true" />
+    <item android:color="#FFF2B83D" />
+</selector>

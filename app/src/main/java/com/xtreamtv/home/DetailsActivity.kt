@@ -10,12 +10,14 @@ import android.graphics.Shader
 import android.os.Build
 import android.os.Bundle
 import android.text.SpannableString
+import android.text.Spanned
 import android.text.style.ForegroundColorSpan
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewOutlineProvider
 import android.widget.FrameLayout
+import android.widget.LinearLayout
 import android.widget.ImageView
 import android.widget.ScrollView
 import android.widget.ProgressBar
@@ -58,8 +60,10 @@ class DetailsActivity : AppCompatActivity() {
     private lateinit var seasonTabs: RecyclerView
     private var seasonAdapter: SeasonAdapter? = null
     private lateinit var scroll: ScrollView
-    private val trailer by lazy { HeroTrailer(findViewById<FrameLayout>(R.id.hero), 1) }   // 0 = imagem, 1 = trailer, depois o degradê
+    private val trailer by lazy { HeroTrailer(findViewById<FrameLayout>(R.id.heroMedia), 1) }   // 0 = imagem, 1 = trailer, depois o degradê
     private var trailerId = ""
+    private val marks by lazy { UserMarks(this) }
+    private val markKey get() = if (item.isSeries) "s" + seriesId.orEmpty() else streamUrl.orEmpty()
     private val castStrip by lazy { CastStrip(findViewById(R.id.castRow), max = 14, faceDp = 76, slotDp = 96, textSp = 12f) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -105,8 +109,10 @@ class DetailsActivity : AppCompatActivity() {
         trailerBtn.setOnClickListener { toggleTrailer() }
         trailer.onFailed = { Toast.makeText(this, "Trailer indisponível para este título.", Toast.LENGTH_SHORT).show() }
         findViewById<View>(R.id.btnRestart).setOnClickListener { restartFromBeginning() }
+        bindMarkButtons()
         // voltar o foco para os botões do topo traz a tela de volta ao começo
-        listOf<View>(play, trailerBtn, findViewById(R.id.btnRestart), findViewById(R.id.btnBack)).forEach { v ->
+        listOf<View>(play, trailerBtn, findViewById(R.id.btnRestart), findViewById(R.id.btnBack),
+            findViewById(R.id.btnWatched), findViewById(R.id.btnList), findViewById(R.id.btnFav)).forEach { v ->
             v.setOnFocusChangeListener { _, focused -> if (focused) scroll.smoothScrollTo(0, 0) }
         }
         onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) {
@@ -176,6 +182,7 @@ class DetailsActivity : AppCompatActivity() {
             seasons ?: info.duration.takeIf { it.isNotBlank() }
         ).joinToString("  ·  ").ifBlank { if (item.isSeries) "Série" else "Filme" }
 
+        if (!item.isSeries) bindMedia(info.media)
         val members = CastStrip.membersOf(info)
         if (members.isNotEmpty() && PlayerPrefs(this).showCast) {
             findViewById<View>(R.id.castBox).visibility = View.VISIBLE
@@ -260,6 +267,62 @@ class DetailsActivity : AppCompatActivity() {
         }
     }
 
+    // ---------- botões redondos: assistido, minha lista, favorito ----------
+    private fun bindMarkButtons() {
+        fun setup(id: Int, kind: UserMarks.Kind, off: Int, on: Int, msgOn: String, msgOff: String) {
+            val b = findViewById<ImageView>(id)
+            fun paint(state: Boolean) {
+                b.setImageResource(if (state) on else off)
+                b.imageTintList = ContextCompat.getColorStateList(this, if (state) R.color.hero_icon_on else R.color.hero_btn_text)
+            }
+            paint(marks.has(kind, markKey))
+            b.setOnClickListener {
+                val now = marks.toggle(kind, markKey)
+                paint(now)
+                Toast.makeText(this, if (now) msgOn else msgOff, Toast.LENGTH_SHORT).show()
+            }
+        }
+        setup(R.id.btnWatched, UserMarks.Kind.WATCHED, R.drawable.ic_eye, R.drawable.ic_eye, "Marcado como assistido", "Desmarcado")
+        setup(R.id.btnList, UserMarks.Kind.LIST, R.drawable.ic_bookmark_line, R.drawable.ic_bookmark_fill, "Adicionado à minha lista", "Removido da minha lista")
+        setup(R.id.btnFav, UserMarks.Kind.FAV, R.drawable.ic_star_line, R.drawable.ic_star_fill, "Adicionado aos favoritos", "Removido dos favoritos")
+    }
+
+    // ---------- painel de informações técnicas ----------
+    /** Preenche as colunas Mediainfo / Vídeo / Áudio / Legendas; coluna sem dados some, e sem nenhum dado o painel inteiro some. */
+    private fun bindMedia(m: MediaInfo?) {
+        val box = findViewById<View>(R.id.mediaBox)
+        if (m == null || m.isEmpty) { box.visibility = View.GONE; return }
+        fun fill(col: Int, rows: Int, data: List<Pair<String, String>>): Boolean {
+            val host = findViewById<LinearLayout>(rows)
+            host.removeAllViews()
+            val shown = data.filter { it.second.isNotBlank() }
+            shown.forEach { (label, value) ->
+                host.addView(TextView(this).apply {
+                    val line = "$label  |  $value"
+                    text = SpannableString(line).apply {
+                        setSpan(ForegroundColorSpan(0x99FFFFFF.toInt()), 0, label.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    }
+                    setTextColor(0xFFFFFFFF.toInt())
+                    textSize = 14f
+                    setPadding(0, 0, 0, (8 * resources.displayMetrics.density).toInt())
+                })
+            }
+            findViewById<View>(col).visibility = if (shown.isEmpty()) View.GONE else View.VISIBLE
+            return shown.isNotEmpty()
+        }
+        val any = listOf(
+            fill(R.id.colInfo, R.id.rowsInfo, listOf("Arquivo" to m.filename, "Contêiner" to m.container)),
+            fill(R.id.colVideo, R.id.rowsVideo, listOf(
+                "Codec" to m.vCodec, "Resolução" to m.resolution, "Bitrate" to m.vBitrate, "Proporção" to m.aspect,
+                "Quadros" to m.fps, "Espaço de cor" to m.colorSpace, "Profundidade" to m.bitDepth, "Perfil" to m.profile)),
+            fill(R.id.colAudio, R.id.rowsAudio, listOf(
+                "Codec" to m.aCodec, "Canais" to m.channels, "Bitrate" to m.aBitrate,
+                "Layout" to m.layout, "Idiomas" to m.languages)),
+            fill(R.id.colSubs, R.id.rowsSubs, listOf("Idiomas" to m.subtitles))
+        ).any { it }
+        box.visibility = if (any) View.VISIBLE else View.GONE
+    }
+
     // ---------- episódios ----------
     private fun showEpisodes(eps: List<Episode>) {
         val empty = findViewById<TextView>(R.id.txtEmpty)
@@ -291,6 +354,7 @@ class DetailsActivity : AppCompatActivity() {
             visibility = View.VISIBLE
         }
         if (t.plot.isNotBlank()) findViewById<TextView>(R.id.txtPlot).text = t.plot
+        bindMedia(t.media)
         findViewById<View>(R.id.btnRestart).visibility = if (playStartMs > 0) View.VISIBLE else View.GONE
     }
 

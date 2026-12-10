@@ -375,8 +375,11 @@ class XtreamApi(
     }
 
     /** Sinopse, elenco, classificação, duração etc. de um filme (get_vod_info). */
-    suspend fun vodInfo(vodId: String): VodInfo? =
-        getObject(url("get_vod_info", "&vod_id=$vodId")).optJSONObject("info")?.toVodInfo()
+    suspend fun vodInfo(vodId: String): VodInfo? {
+        val root = getObject(url("get_vod_info", "&vod_id=$vodId"))
+        val info = root.optJSONObject("info") ?: return null
+        return info.toVodInfo().copy(media = mediaOf(info, root.optJSONObject("movie_data")))
+    }
 
     /** Os mesmos detalhes para uma série (get_series_info). */
     suspend fun seriesInfo(seriesId: String): VodInfo? {
@@ -384,6 +387,52 @@ class XtreamApi(
         // o número de temporadas fica fora de "info": na lista "seasons" ou nas chaves de "episodes"
         val seasons = maxOf(root.optJSONArray("seasons")?.length() ?: 0, root.optJSONObject("episodes")?.length() ?: 0)
         return root.optJSONObject("info")?.toVodInfo(seasons)
+    }
+
+    /** Dados técnicos do arquivo (codec, resolução, áudio...) do "info" do filme/episódio; o que o servidor não manda fica vazio. */
+    private fun mediaOf(info: JSONObject?, data: JSONObject?): MediaInfo {
+        if (info == null) return MediaInfo()
+        val v = info.optJSONObject("video")      // vem como [] quando o servidor não sabe: optJSONObject dá null
+        val a = info.optJSONObject("audio")
+        fun kbps(raw: String): String {
+            val n = raw.toDoubleOrNull()?.takeIf { it > 0 } ?: return ""
+            return "${(if (n >= 10000) n / 1000 else n).toLong()} kbps"
+        }
+        val w = v?.optInt("width", 0) ?: 0
+        val h = v?.optInt("height", 0) ?: 0
+        val fps = v?.firstStr("avg_frame_rate", "r_frame_rate").orEmpty().let { fr ->
+            val p = fr.split("/")
+            val n = if (p.size == 2) (p[0].toDoubleOrNull() ?: 0.0) / (p[1].toDoubleOrNull()?.takeIf { it != 0.0 } ?: 1.0) else fr.toDoubleOrNull() ?: 0.0
+            if (n > 0) String.format(java.util.Locale.US, "%.3f", n).trimEnd('0').trimEnd('.') + " fps" else ""
+        }
+        val depth = v?.str("bits_per_raw_sample").orEmpty().ifBlank {
+            if (v?.str("pix_fmt").orEmpty().contains("10")) "10" else ""
+        }
+        val langs = a?.optJSONObject("tags")?.str("language").orEmpty()
+        val subs = info.optJSONArray("subtitles")?.let { arr ->
+            (0 until arr.length()).mapNotNull { i ->
+                val o = arr.optJSONObject(i)
+                (o?.optJSONObject("tags")?.str("language") ?: o?.str("language") ?: arr.optString(i)).takeIf { !it.isNullOrBlank() && it != "null" }
+            }.distinct().joinToString(", ")
+        }.orEmpty()
+        return MediaInfo(
+            filename = data?.str("name").orEmpty(),
+            container = (data?.str("container_extension")).orEmpty().uppercase(),
+            vCodec = v?.str("codec_name").orEmpty().uppercase(),
+            resolution = if (w > 0 && h > 0) "$w x $h" else "",
+            vBitrate = kbps(v?.str("bit_rate").orEmpty().ifBlank { info.str("bitrate") }),
+            aspect = if (w > 0 && h > 0) String.format(java.util.Locale.US, "%.2f", w.toDouble() / h) else "",
+            fps = fps,
+            colorSpace = v?.str("color_space").orEmpty(),
+            bitDepth = depth,
+            profile = v?.str("profile").orEmpty(),
+            aCodec = a?.str("codec_name").orEmpty().uppercase(),
+            channels = a?.str("channels").orEmpty(),
+            aBitrate = kbps(a?.str("bit_rate").orEmpty()),
+            layout = a?.str("channel_layout").orEmpty(),
+            languages = langs,
+            subtitles = subs
+        )
     }
 
     private fun JSONObject.firstStr(vararg keys: String) =
@@ -479,7 +528,8 @@ class XtreamApi(
                     image = einfo?.str("movie_image").orEmpty(),
                     rating = einfo?.str("rating").orEmpty().takeIf { r -> r.isNotBlank() && r != "0" && r != "0.0" }.orEmpty(),
                     plot = einfo?.str("plot").orEmpty(),
-                    meta = episodeMeta(einfo)
+                    meta = episodeMeta(einfo),
+                    media = mediaOf(einfo, it)
                 )
             }
         }
@@ -554,8 +604,17 @@ data class VodInfo(
     val backdrop: String = "",      // imagem promocional horizontal, se houver
     val trailer: String = "",       // id do vídeo do trailer no YouTube, se houver
     val seasons: Int = 0,           // número de temporadas (séries)
-    val castList: List<CastMember> = emptyList()   // elenco com foto (vem do TMDB)
+    val castList: List<CastMember> = emptyList(),  // elenco com foto (vem do TMDB)
+    val media: MediaInfo = MediaInfo()             // dados técnicos do arquivo (filmes)
 )
+/** Informações técnicas do arquivo, como o servidor informar. Campo vazio = não aparece na tela. */
+data class MediaInfo(
+    val filename: String = "", val container: String = "",
+    val vCodec: String = "", val resolution: String = "", val vBitrate: String = "", val aspect: String = "",
+    val fps: String = "", val colorSpace: String = "", val bitDepth: String = "", val profile: String = "",
+    val aCodec: String = "", val channels: String = "", val aBitrate: String = "", val layout: String = "",
+    val languages: String = "", val subtitles: String = ""
+) { val isEmpty get() = this == MediaInfo() }
 data class CastMember(val name: String, val photo: String = "")
 data class StreamRef(val url: String, val epgId: String = "")
 data class SeriesRef(val seriesId: String, val episodes: List<Episode> = emptyList())
@@ -564,5 +623,6 @@ data class Episode(
     val image: String = "",      // miniatura do episódio, se o servidor trouxer
     val rating: String = "",     // nota do episódio, se houver
     val plot: String = "",       // sinopse do episódio, se o servidor trouxer
-    val meta: String = ""        // "36 min  •  27 ago. 2021", já formatado
+    val meta: String = "",       // "36 min  •  27 ago. 2021", já formatado
+    val media: MediaInfo = MediaInfo()
 )
