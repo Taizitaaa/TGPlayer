@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Por cima da imagem grande do topo: leve no alto (para o título) e bem escuro na base (para os botões e textos) -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android">
+    <gradient android:angle="270" android:startColor="#33000000" android:centerColor="#00000000"
+        android:endColor="#F2050A1E" android:centerY="0.4" />
+</shape>

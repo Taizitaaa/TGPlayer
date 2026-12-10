@@ -15,7 +15,9 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewOutlineProvider
+import android.widget.FrameLayout
 import android.widget.ImageView
+import android.widget.ScrollView
 import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
@@ -55,6 +57,9 @@ class DetailsActivity : AppCompatActivity() {
     private lateinit var episodeList: RecyclerView
     private lateinit var seasonTabs: RecyclerView
     private var seasonAdapter: SeasonAdapter? = null
+    private lateinit var scroll: ScrollView
+    private val trailer by lazy { HeroTrailer(findViewById<FrameLayout>(R.id.hero), 1) }   // 0 = imagem, 1 = trailer, depois o degradê
+    private var trailerId = ""
     private val castStrip by lazy { CastStrip(findViewById(R.id.castRow), max = 14, faceDp = 76, slotDp = 96, textSp = 12f) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -74,12 +79,18 @@ class DetailsActivity : AppCompatActivity() {
         )
         backdropUrl = item.imageUrl
 
+        scroll = findViewById(R.id.detailsScroll)
+        // o topo ocupa a tela toda, menos uma faixa embaixo onde aparecem as temporadas e o começo dos episódios
+        findViewById<View>(R.id.hero).let { h ->
+            h.layoutParams = h.layoutParams.apply { height = resources.displayMetrics.heightPixels - (140 * resources.displayMetrics.density).toInt() }
+        }
         findViewById<View>(R.id.btnBack).setOnClickListener { finish() }
         findViewById<TextView>(R.id.txtTitle).text = item.title
         findViewById<TextView>(R.id.txtPlot).text = item.description.ifBlank { "Sem sinopse disponível." }
         setGenre(item.subtitle)
         findViewById<TextView>(R.id.txtMeta).text = if (item.isSeries) "Série" else "Filme"
         findViewById<ImageView>(R.id.backdrop).also { bd -> loadBackdrop(bd, item.imageUrl) }
+        loadHero(item.imageUrl)
 
         episodeList = findViewById(R.id.episodeList)
         episodeList.layoutManager = LinearLayoutManager(this, RecyclerView.HORIZONTAL, false)
@@ -90,12 +101,28 @@ class DetailsActivity : AppCompatActivity() {
         val play = findViewById<TextView>(R.id.btnPlay)
         play.setOnClickListener { onPlay() }
         play.requestFocus()
+        val trailerBtn = findViewById<View>(R.id.btnTrailer)
+        trailerBtn.setOnClickListener { toggleTrailer() }
+        trailer.onFailed = { Toast.makeText(this, "Trailer indisponível para este título.", Toast.LENGTH_SHORT).show() }
+        findViewById<View>(R.id.btnRestart).setOnClickListener { onRestart() }
+        // voltar o foco para os botões do topo traz a tela de volta ao começo
+        listOf<View>(play, trailerBtn, findViewById(R.id.btnRestart), findViewById(R.id.btnBack)).forEach { v ->
+            v.setOnFocusChangeListener { _, focused -> if (focused) scroll.smoothScrollTo(0, 0) }
+        }
+        onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (trailer.isActive) trailer.stop() else finish()     // Voltar primeiro para o trailer
+            }
+        })
 
         if (item.isSeries) {
             findViewById<View>(R.id.episodesBox).visibility = View.VISIBLE
         } else {
             val saved = streamUrl?.let { history.progress(1, it) }
-            if (saved != null && saved.second > 0) play.text = "\u25B6  Continuar assistindo"
+            if (saved != null && saved.second > 0) {
+                play.text = "\u25B6  Continuar assistindo"
+                findViewById<View>(R.id.btnRestart).visibility = View.VISIBLE
+            }
         }
 
         val cfg = SourceStore(this).load() ?: return
@@ -115,23 +142,23 @@ class DetailsActivity : AppCompatActivity() {
 
     // ---------- destaque ----------
     private fun setGenre(genre: String) {
-        val first = genre.split(",", "/").first().trim()
+        val list = genre.split(",", "/").map { it.trim() }.filter { it.isNotEmpty() }.take(3).joinToString("  |  ")
         findViewById<TextView>(R.id.txtGenres).apply {
-            text = first
-            visibility = if (first.isBlank()) View.GONE else View.VISIBLE
+            text = list
+            visibility = if (list.isBlank()) View.GONE else View.VISIBLE
         }
     }
 
     private fun show(info: VodInfo) {
-        if (info.plot.isNotBlank()) findViewById<TextView>(R.id.txtPlot).text = info.plot
+        if (info.plot.isNotBlank() && !(item.isSeries && !playTarget?.plot.isNullOrBlank())) findViewById<TextView>(R.id.txtPlot).text = info.plot
         if (info.genre.isNotBlank()) setGenre(info.genre)
 
         // nota em destaque (estrela dourada) e classificação indicativa em selo
         findViewById<TextView>(R.id.txtRating).apply {
             val r = info.rating.trim()
             if (r.isNotBlank()) {
-                text = SpannableString("$r ★").apply {
-                    setSpan(ForegroundColorSpan(ContextCompat.getColor(context, R.color.pb_gold)), length - 1, length, 0)
+                text = SpannableString("★ $r").apply {
+                    setSpan(ForegroundColorSpan(ContextCompat.getColor(context, R.color.pb_gold)), 0, 1, 0)
                 }
                 visibility = View.VISIBLE
             }
@@ -157,11 +184,64 @@ class DetailsActivity : AppCompatActivity() {
         findViewById<TextView>(R.id.txtDirector).apply {
             if (info.director.isNotBlank()) { text = "Direção: ${info.director}"; visibility = View.VISIBLE }
         }
+        if (info.trailer.isNotBlank() && !Perf.lowRam(this)) {       // TV de 2 GB: o WebView do trailer pesa demais
+            trailerId = info.trailer
+            findViewById<View>(R.id.btnTrailer).visibility = View.VISIBLE
+        }
         if (info.backdrop.isNotBlank()) {
             backdropUrl = info.backdrop
+            loadHero(info.backdrop)
             findViewById<ImageView>(R.id.backdrop).also { bd -> loadBackdrop(bd, info.backdrop) }
             episodeList.adapter?.notifyDataSetChanged()      // miniaturas sem imagem passam a usar a capa horizontal
         }
+    }
+
+    /**
+     * Imagem nítida do topo. Banner (horizontal): preenche a área toda, cortando mais embaixo que em cima.
+     * Pôster (vertical, quando o banner ainda não chegou): fica com a altura toda, encostado na direita,
+     * em vez de ampliar o meio do pôster até ficar borrado.
+     */
+    private fun loadHero(url: String?) {
+        if (url.isNullOrBlank()) return
+        val iv = findViewById<ImageView>(R.id.heroImage)
+        iv.scaleType = ImageView.ScaleType.MATRIX
+        iv.load(url) {
+            crossfade(500)
+            listener(object : ImageRequest.Listener {
+                override fun onSuccess(request: ImageRequest, result: SuccessResult) {
+                    val dw = result.image.width.toFloat(); val dh = result.image.height.toFloat()
+                    iv.post {
+                        val vw = iv.width.toFloat(); val vh = iv.height.toFloat()
+                        if (vw <= 0f || vh <= 0f || dw <= 0f || dh <= 0f) return@post
+                        val m = android.graphics.Matrix()
+                        if (dw >= dh) {
+                            val s = maxOf(vw / dw, vh / dh)
+                            m.setScale(s, s)
+                            m.postTranslate((vw - dw * s) / 2f, (vh - dh * s) * 0.2f)
+                        } else {
+                            val s = vh / dh
+                            m.setScale(s, s)
+                            m.postTranslate(vw - dw * s - 24f * iv.resources.displayMetrics.density, 0f)
+                        }
+                        iv.imageMatrix = m
+                    }
+                }
+            })
+        }
+    }
+
+    private fun toggleTrailer() {
+        if (trailer.isActive) { trailer.stop(); scroll.smoothScrollTo(0, 0); return }
+        if (trailerId.isBlank()) return
+        scroll.smoothScrollTo(0, 0)
+        trailer.play(trailerId)
+    }
+
+    /** "Do início": toca de novo desde o começo, ignorando onde a pessoa tinha parado. */
+    private fun onRestart() {
+        if (item.isSeries) { playTarget?.let { playEpisode(it, 0L, fresh = true) }; return }
+        val url = streamUrl ?: return
+        startActivity(VodPlayerActivity.intent(this, item, url, tab = 1, startMs = 0L))
     }
 
     /**
@@ -194,17 +274,24 @@ class DetailsActivity : AppCompatActivity() {
         playStartMs = last?.let { history.progress(2, it.stream.url)?.second } ?: 0L
         findViewById<TextView>(R.id.btnPlay).text =
             if (last != null) "\u25B6  Continuar assistindo" else "\u25B6  Assistir"
-        playTarget?.let { t ->
-            findViewById<TextView>(R.id.txtNow).apply {
-                text = if (t.season > 0) "Temporada ${t.season}  ·  Episódio ${t.number}" else "Episódio ${t.number}"
-                visibility = View.VISIBLE
-            }
-        }
+        refreshNow()
 
         val keys = byseason.keys.toList()
         seasonAdapter = SeasonAdapter(keys, ::seasonLabel) { showSeason(it) }
         seasonTabs.adapter = seasonAdapter
         showSeason(playTarget?.season ?: keys.first())
+    }
+
+    /** Centro do topo: "T2 · E9 · Nome" e a sinopse do episódio que o botão vai tocar. */
+    private fun refreshNow() {
+        val t = playTarget ?: return
+        findViewById<TextView>(R.id.txtNow).apply {
+            val name = t.title.ifBlank { "Episódio ${t.number}" }
+            text = (if (t.season > 0) "T${t.season}  ·  E${t.number}  ·  " else "E${t.number}  ·  ") + name
+            visibility = View.VISIBLE
+        }
+        if (t.plot.isNotBlank()) findViewById<TextView>(R.id.txtPlot).text = t.plot
+        findViewById<View>(R.id.btnRestart).visibility = if (playStartMs > 0) View.VISIBLE else View.GONE
     }
 
     private fun seasonLabel(s: Int) = if (s > 0) "Temporada $s" else "Episódios"
@@ -253,12 +340,12 @@ class DetailsActivity : AppCompatActivity() {
         }
     }
 
-    private fun playEpisode(ep: Episode, startMs: Long) {
+    private fun playEpisode(ep: Episode, startMs: Long, fresh: Boolean = false) {
         val label = if (ep.season > 0) "T${ep.season} E${ep.number}" else "Ep. ${ep.number}"
         val epItem = HomeItem(id = ep.stream.url, title = "${item.title} · $label", subtitle = item.subtitle,
             imageUrl = item.imageUrl, description = item.description, isSeries = true)
         // se o episódio já foi começado, retoma de onde parou
-        val pos = if (startMs > 0) startMs else history.progress(2, ep.stream.url)?.second ?: 0L
+        val pos = if (fresh) 0L else if (startMs > 0) startMs else history.progress(2, ep.stream.url)?.second ?: 0L
         startActivity(VodPlayerActivity.intent(this, epItem, ep.stream.url, tab = 2, startMs = pos))
     }
 
@@ -277,10 +364,26 @@ class DetailsActivity : AppCompatActivity() {
         startActivity(VodPlayerActivity.intent(this, item, url, tab = 1, startMs = pos))
     }
 
+    override fun onStop() {
+        if (trailer.isActive) trailer.stop()
+        super.onStop()
+    }
+
+    override fun onDestroy() {
+        trailer.destroy()
+        super.onDestroy()
+    }
+
     override fun onResume() {
         super.onResume()
         // voltou do player: atualiza as barras de progresso e o botão "Continuar assistindo"
         episodeList.adapter?.notifyDataSetChanged()
+        if (!item.isSeries) {
+            val saved = streamUrl?.let { history.progress(1, it) }
+            val resumed = saved != null && saved.second > 0
+            findViewById<TextView>(R.id.btnPlay).text = if (resumed) "\u25B6  Continuar assistindo" else "\u25B6  Assistir"
+            findViewById<View>(R.id.btnRestart).visibility = if (resumed) View.VISIBLE else View.GONE
+        }
         if (item.isSeries && byseason.isNotEmpty()) {
             val all = byseason.values.flatten()
             val byUrl = all.associateBy { it.stream.url }
@@ -288,8 +391,7 @@ class DetailsActivity : AppCompatActivity() {
                 playTarget = last
                 playStartMs = history.progress(2, last.stream.url)?.second ?: 0L
                 findViewById<TextView>(R.id.btnPlay).text = "\u25B6  Continuar assistindo"
-                findViewById<TextView>(R.id.txtNow).text =
-                    if (last.season > 0) "Temporada ${last.season}  ·  Episódio ${last.number}" else "Episódio ${last.number}"
+                refreshNow()
             }
         }
     }

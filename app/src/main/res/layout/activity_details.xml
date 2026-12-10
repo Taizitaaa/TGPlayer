@@ -32,141 +32,242 @@
             android:layout_height="wrap_content"
             android:clipChildren="false"
             android:orientation="vertical"
-            android:paddingTop="20dp"
             android:paddingBottom="40dp">
 
-            <!-- voltar -->
-            <TextView
-                android:id="@+id/btnBack"
-                android:layout_width="wrap_content"
-                android:layout_height="34dp"
-                android:layout_marginStart="48dp"
-                android:background="@drawable/bg_chip"
-                android:clickable="true"
-                android:focusable="true"
-                android:gravity="center"
-                android:paddingStart="16dp"
-                android:paddingEnd="18dp"
-                android:text="\u2039   Voltar"
-                android:textColor="@color/pb_ink"
-                android:textSize="13sp" />
-
-            <!-- título grande + informações + sinopse + botão -->
-            <LinearLayout
+            <!-- topo: imagem nítida em tela cheia (a altura é ajustada no código, deixando um pedaço dos episódios à mostra) -->
+            <FrameLayout
+                android:id="@+id/hero"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="14dp"
-                android:orientation="vertical"
-                android:paddingStart="48dp"
-                android:paddingEnd="200dp">
+                android:layout_height="400dp"
+                android:clipChildren="false">
 
+                <ImageView
+                    android:id="@+id/heroImage"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:importantForAccessibility="no"
+                    android:scaleType="centerCrop" />
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:background="@drawable/bg_details_hero_scrim" />
+
+                <!-- voltar -->
+                <TextView
+                    android:id="@+id/btnBack"
+                    android:layout_width="wrap_content"
+                    android:layout_height="34dp"
+                    android:layout_marginStart="48dp"
+                    android:layout_marginTop="20dp"
+                    android:background="@drawable/bg_chip"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:paddingStart="16dp"
+                    android:paddingEnd="18dp"
+                    android:text="\u2039   Voltar"
+                    android:textColor="@color/pb_ink"
+                    android:textSize="13sp" />
+
+                <!-- título grande, no alto à esquerda -->
                 <TextView
                     android:id="@+id/txtTitle"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
+                    android:layout_marginStart="48dp"
+                    android:layout_marginTop="64dp"
+                    android:layout_marginEnd="300dp"
                     android:ellipsize="end"
                     android:fontFamily="sans-serif-black"
                     android:maxLines="2"
-                    android:shadowColor="#66000000"
-                    android:shadowRadius="12"
+                    android:shadowColor="#80000000"
+                    android:shadowRadius="14"
                     android:textAllCaps="true"
                     android:textColor="#FFFFFFFF"
                     android:textSize="44sp"
                     android:textStyle="italic" />
 
+                <!-- base: botões à esquerda, episódio e sinopse no meio, informações à direita -->
                 <LinearLayout
-                    android:layout_width="wrap_content"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp"
-                    android:gravity="center_vertical"
-                    android:orientation="horizontal">
+                    android:layout_gravity="bottom"
+                    android:gravity="bottom"
+                    android:orientation="horizontal"
+                    android:paddingStart="48dp"
+                    android:paddingEnd="48dp"
+                    android:paddingBottom="22dp">
 
-                    <TextView
-                        android:id="@+id/txtGenres"
+                    <LinearLayout
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginEnd="10dp"
-                        android:background="@drawable/bg_genre_chip"
-                        android:paddingStart="9dp"
-                        android:paddingTop="3dp"
-                        android:paddingEnd="9dp"
-                        android:paddingBottom="3dp"
-                        android:singleLine="true"
-                        android:textColor="@color/pb_ink"
-                        android:textSize="12sp"
-                        android:visibility="gone" />
+                        android:orientation="vertical">
 
-                    <TextView
-                        android:id="@+id/txtRating"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginEnd="10dp"
-                        android:textColor="@color/pb_ink"
-                        android:textSize="13sp"
-                        android:textStyle="bold"
-                        android:visibility="gone" />
+                        <LinearLayout
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
 
-                    <TextView
-                        android:id="@+id/txtAge"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginEnd="10dp"
-                        android:background="@drawable/bg_badge_outline"
-                        android:paddingStart="7dp"
-                        android:paddingTop="1dp"
-                        android:paddingEnd="7dp"
-                        android:paddingBottom="1dp"
-                        android:textColor="@color/pb_ink"
-                        android:textSize="12sp"
-                        android:textStyle="bold"
-                        android:visibility="gone" />
+                            <TextView
+                                android:id="@+id/btnPlay"
+                                android:layout_width="wrap_content"
+                                android:layout_height="44dp"
+                                android:background="@drawable/bg_hero_btn"
+                                android:clickable="true"
+                                android:focusable="true"
+                                android:gravity="center"
+                                android:paddingStart="26dp"
+                                android:paddingEnd="26dp"
+                                android:text="\u25B6  Assistir"
+                                android:textColor="@color/hero_btn_text"
+                                android:textSize="15sp"
+                                android:textStyle="bold" />
 
-                    <TextView
-                        android:id="@+id/txtMeta"
-                        android:layout_width="wrap_content"
+                            <TextView
+                                android:id="@+id/btnTrailer"
+                                android:layout_width="wrap_content"
+                                android:layout_height="44dp"
+                                android:layout_marginStart="10dp"
+                                android:background="@drawable/bg_hero_btn"
+                                android:clickable="true"
+                                android:focusable="true"
+                                android:gravity="center"
+                                android:paddingStart="22dp"
+                                android:paddingEnd="22dp"
+                                android:text="\u25B6  Trailer"
+                                android:textColor="@color/hero_btn_text"
+                                android:textSize="15sp"
+                                android:textStyle="bold"
+                                android:visibility="gone" />
+                        </LinearLayout>
+
+                        <!-- ações redondas -->
+                        <LinearLayout
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="12dp"
+                            android:orientation="horizontal">
+
+                            <ImageView
+                                android:id="@+id/btnRestart"
+                                android:layout_width="44dp"
+                                android:layout_height="44dp"
+                                android:background="@drawable/bg_hero_btn_round"
+                                android:clickable="true"
+                                android:contentDescription="Assistir do início"
+                                android:focusable="true"
+                                android:padding="11dp"
+                                android:src="@drawable/ic_restart"
+                                android:tint="@color/hero_btn_text"
+                                android:visibility="gone" />
+                        </LinearLayout>
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="0dp"
                         android:layout_height="wrap_content"
-                        android:textColor="#CCFFFFFF"
-                        android:textSize="13sp" />
+                        android:layout_marginStart="28dp"
+                        android:layout_marginEnd="28dp"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:id="@+id/txtNow"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:ellipsize="end"
+                            android:maxLines="1"
+                            android:textColor="#FFFFFFFF"
+                            android:textSize="17sp"
+                            android:textStyle="bold"
+                            android:visibility="gone" />
+
+                        <TextView
+                            android:id="@+id/txtPlot"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="4dp"
+                            android:ellipsize="end"
+                            android:lineSpacingMultiplier="1.15"
+                            android:maxLines="3"
+                            android:shadowColor="#99000000"
+                            android:shadowRadius="6"
+                            android:textColor="#FFFFFFFF"
+                            android:textSize="14sp" />
+                    </LinearLayout>
+
+                    <LinearLayout
+                        android:layout_width="250dp"
+                        android:layout_height="wrap_content"
+                        android:gravity="end"
+                        android:orientation="vertical">
+
+                        <LinearLayout
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal">
+
+                            <TextView
+                                android:id="@+id/txtMeta"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginEnd="10dp"
+                                android:textColor="#FFFFFFFF"
+                                android:textSize="14sp"
+                                android:textStyle="bold" />
+
+                            <TextView
+                                android:id="@+id/txtAge"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginEnd="10dp"
+                                android:background="@drawable/bg_badge_outline"
+                                android:paddingStart="7dp"
+                                android:paddingTop="1dp"
+                                android:paddingEnd="7dp"
+                                android:paddingBottom="1dp"
+                                android:textColor="#FFFFFFFF"
+                                android:textSize="12sp"
+                                android:textStyle="bold"
+                                android:visibility="gone" />
+
+                            <TextView
+                                android:id="@+id/txtRating"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:textColor="#FFFFFFFF"
+                                android:textSize="14sp"
+                                android:textStyle="bold"
+                                android:visibility="gone" />
+                        </LinearLayout>
+
+                        <TextView
+                            android:id="@+id/txtGenres"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="10dp"
+                            android:ellipsize="end"
+                            android:maxLines="1"
+                            android:textColor="#FFFFFFFF"
+                            android:textSize="14sp"
+                            android:visibility="gone" />
+
+                        <TextView
+                            android:id="@+id/txtDirector"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="6dp"
+                            android:ellipsize="end"
+                            android:maxLines="1"
+                            android:textColor="#CCFFFFFF"
+                            android:textSize="12sp"
+                            android:visibility="gone" />
+                    </LinearLayout>
                 </LinearLayout>
-
-                <TextView
-                    android:id="@+id/txtNow"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:textColor="#CCFFFFFF"
-                    android:textSize="12sp"
-                    android:visibility="gone" />
-
-                <TextView
-                    android:id="@+id/txtPlot"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:ellipsize="end"
-                    android:lineSpacingMultiplier="1.15"
-                    android:maxLines="3"
-                    android:textColor="@color/pb_ink"
-                    android:textSize="14sp" />
-
-                <TextView
-                    android:id="@+id/txtDirector"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="6dp"
-                    android:ellipsize="end"
-                    android:maxLines="1"
-                    android:textColor="#CCFFFFFF"
-                    android:textSize="12sp"
-                    android:visibility="gone" />
-
-                <TextView
-                    android:id="@+id/btnPlay"
-                    style="@style/PbButton"
-                    android:layout_height="42dp"
-                    android:layout_marginTop="14dp"
-                    android:text="\u25B6  Assistir" />
-            </LinearLayout>
+            </FrameLayout>
 
             <!-- temporadas e episódios (só séries) -->
             <LinearLayout
