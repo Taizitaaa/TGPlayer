@@ -364,6 +364,41 @@
                 </FrameLayout>
             </LinearLayout>
 
+            <!-- elenco -->
+            <LinearLayout
+                android:id="@+id/castBox"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="48dp"
+                    android:text="Elenco"
+                    android:textColor="#B3FFFFFF"
+                    android:textSize="20sp"
+                    android:textStyle="bold" />
+
+                <HorizontalScrollView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:focusable="false"
+                    android:overScrollMode="never"
+                    android:scrollbars="none">
+
+                    <LinearLayout
+                        android:id="@+id/castRow"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:paddingStart="48dp"
+                        android:paddingEnd="48dp" />
+                </HorizontalScrollView>
+            </LinearLayout>
 
             <!-- informações técnicas (Mediainfo / Vídeo / Áudio / Legendas): aparece quando o servidor informa -->
             <LinearLayout
@@ -531,42 +566,6 @@
                         android:layout_marginTop="14dp"
                         android:orientation="vertical" />
                 </LinearLayout>
-            </LinearLayout>
-
-            <!-- elenco -->
-            <LinearLayout
-                android:id="@+id/castBox"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="14dp"
-                android:orientation="vertical"
-                android:visibility="gone">
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="48dp"
-                    android:text="Elenco"
-                    android:textColor="#B3FFFFFF"
-                    android:textSize="20sp"
-                    android:textStyle="bold" />
-
-                <HorizontalScrollView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
-                    android:focusable="false"
-                    android:overScrollMode="never"
-                    android:scrollbars="none">
-
-                    <LinearLayout
-                        android:id="@+id/castRow"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:orientation="horizontal"
-                        android:paddingStart="48dp"
-                        android:paddingEnd="48dp" />
-                </HorizontalScrollView>
             </LinearLayout>
         </LinearLayout>
     </ScrollView>
