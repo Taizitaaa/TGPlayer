@@ -1,61 +1,57 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Linha da grade: [número · logo · nome] + programas do canal em blocos proporcionais ao horário -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
-    android:layout_height="wrap_content"
-    android:layout_marginStart="8dp"
+    android:layout_height="44dp"
     android:layout_marginTop="2dp"
-    android:layout_marginEnd="8dp"
     android:layout_marginBottom="2dp"
-    android:background="@drawable/bg_live_row"
     android:clickable="true"
     android:focusable="true"
-    android:gravity="center_vertical"
-    android:orientation="horizontal"
-    android:padding="8dp">
-
-    <ImageView
-        android:id="@+id/chLogo"
-        android:layout_width="42dp"
-        android:layout_height="42dp"
-        android:background="@drawable/bg_live_logo"
-        android:importantForAccessibility="no"
-        android:padding="4dp"
-        android:scaleType="fitCenter" />
+    android:orientation="horizontal">
 
     <LinearLayout
-        android:layout_width="0dp"
-        android:layout_height="wrap_content"
-        android:layout_marginStart="10dp"
-        android:layout_weight="1"
-        android:orientation="vertical">
+        android:id="@+id/chCell"
+        android:layout_width="200dp"
+        android:layout_height="match_parent"
+        android:background="@drawable/bg_live_row"
+        android:duplicateParentState="true"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="6dp"
+        android:paddingEnd="10dp">
+
+        <TextView
+            android:id="@+id/chNumber"
+            android:layout_width="34dp"
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:singleLine="true"
+            android:textColor="#CCFFFFFF"
+            android:textSize="14sp" />
+
+        <ImageView
+            android:id="@+id/chLogo"
+            android:layout_width="40dp"
+            android:layout_height="30dp"
+            android:importantForAccessibility="no"
+            android:scaleType="fitCenter" />
 
         <TextView
             android:id="@+id/chName"
-            android:layout_width="match_parent"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:layout_weight="1"
             android:ellipsize="end"
             android:singleLine="true"
             android:textColor="#FFFFFFFF"
-            android:textSize="14sp"
-            android:textStyle="bold" />
-
-        <TextView
-            android:id="@+id/chProgram"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="1dp"
-            android:ellipsize="end"
-            android:singleLine="true"
-            android:textColor="#B3FFFFFF"
-            android:textSize="11sp" />
-
-        <ProgressBar
-            android:id="@+id/chProgress"
-            style="?android:attr/progressBarStyleHorizontal"
-            android:layout_width="match_parent"
-            android:layout_height="3dp"
-            android:layout_marginTop="5dp"
-            android:max="100"
-            android:progressDrawable="@drawable/live_progress" />
+            android:textSize="14sp" />
     </LinearLayout>
+
+    <com.xtreamtv.home.EpgRowView
+        android:id="@+id/chGrid"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_marginStart="6dp"
+        android:layout_weight="1" />
 </LinearLayout>

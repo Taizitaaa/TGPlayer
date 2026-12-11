@@ -2,14 +2,12 @@ package com.xtreamtv.home
 
 import android.os.Handler
 import android.os.Looper
-import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
 import android.view.SurfaceView
 import android.view.WindowManager
 import android.widget.Toast
 import android.widget.ImageView
-import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.annotation.OptIn
 import androidx.appcompat.app.AppCompatActivity
@@ -43,6 +41,15 @@ class LivePanel(private val activity: AppCompatActivity, private val root: View)
     private var adapter: LiveChannelAdapter? = null
     private val list: RecyclerView = root.findViewById(R.id.channelList)
     private val playerView: PlayerView = root.findViewById(R.id.livePlayer)
+    private val timeline = EpgTimeline()
+    private val timeBar: EpgTimeBar = root.findViewById(R.id.timeBar)
+    private val clock = SimpleDateFormat("EEE, d MMM, HH:mm", Locale.getDefault())
+    private val tick = object : Runnable {
+        override fun run() {
+            refreshClock()
+            handler.postDelayed(this, 30_000)
+        }
+    }
 
     private var playback: LivePlayback? = null
     private var playing: HomeItem? = null     // canal que está tocando
@@ -66,22 +73,18 @@ class LivePanel(private val activity: AppCompatActivity, private val root: View)
         list.itemAnimator = null
         val box = root.findViewById<View>(R.id.videoBox)
         box.setOnClickListener { openFullscreen() }
-        // o quadro tem sempre a proporção 16:9 da imagem: ela o preenche inteiro, sem faixas pretas.
-        // A coluna da direita (vídeo + informações + programação) tem a largura do vídeo; o resto da tela
-        // fica para a lista de canais e as categorias, então não sobra espaço vazio ao lado do vídeo.
-        box.addOnLayoutChangeListener { v, _, top, _, bottom, _, _, _, _ ->
-            val h = bottom - top
-            val col = v.parent as? View ?: return@addOnLayoutChangeListener
-            val body = col.parent as? View ?: return@addOnLayoutChangeListener
-            if (h <= 0 || body.width <= 0) return@addOnLayoutChangeListener
-            val w = minOf((h * 16f / 9f).toInt(), (body.width * 0.62f).toInt())
-            if (w > 0 && kotlin.math.abs(col.layoutParams.width - w) > 2) {
-                col.layoutParams = col.layoutParams.apply { width = w }
-            }
+        // o quadro tem sempre a proporção 16:9 da imagem: ela o preenche inteiro, sem faixas pretas;
+        // a altura vem do topo da tela e os detalhes do programa ocupam o espaço ao lado.
+        box.addOnLayoutChangeListener { v, _, t, _, b, _, _, _, _ ->
+            val h = b - t
+            val topRow = v.parent as? View ?: return@addOnLayoutChangeListener
+            if (h <= 0 || topRow.width <= 0) return@addOnLayoutChangeListener
+            val w = minOf((h * 16f / 9f).toInt(), (topRow.width * 0.55f).toInt())
             if (w > 0 && kotlin.math.abs(v.layoutParams.width - w) > 2) {
                 v.layoutParams = v.layoutParams.apply { width = w }
             }
         }
+        timeBar.timeline = timeline
     }
 
     /** Chamado depois que a pessoa oculta um canal ou categoria: a tela precisa remontar a lista. */
@@ -109,10 +112,6 @@ class LivePanel(private val activity: AppCompatActivity, private val root: View)
         val hidden = HiddenStore(activity)
         if (playing?.let(hidden::isHidden) == true) dropPlaying()
 
-        root.findViewById<TextView>(R.id.listTitle).text =
-            category.ifBlank { "Todos os canais" }
-        root.findViewById<TextView>(R.id.listCount).text = "${items.size}"
-
         // primeira vez: começa pelo último canal assistido (se estiver na lista) ou pelo primeiro;
         // canal adulto nunca abre sozinho
         if (playing == null) {
@@ -122,7 +121,7 @@ class LivePanel(private val activity: AppCompatActivity, private val root: View)
         }
         index = indexOfPlaying()
 
-        val a = LiveChannelAdapter(items, ::loadNow, { pos ->
+        val a = LiveChannelAdapter(items, timeline, ::loadSchedule, { pos ->
             if (pos == index) openFullscreen() else select(pos)
         }, ::channelMenu)
         adapter = a
@@ -131,8 +130,19 @@ class LivePanel(private val activity: AppCompatActivity, private val root: View)
         if (index >= 0) list.scrollToPosition(index)
 
         syncQueue()
+        refreshClock()
         showInfo()
         if (activity.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) start()
+    }
+
+    /** Atualiza o relógio, a régua e a linha do "agora" (a cada 30 s). */
+    private fun refreshClock() {
+        timeline.update()
+        root.findViewById<TextView>(R.id.clockLabel).text = clock.format(timeline.now)
+            .replaceFirstChar { it.uppercase() }
+        timeBar.invalidate()
+        adapter?.refreshTime()
+        showInfo(refreshOnly = true)
     }
 
     /** Barra lateral de categorias (lista vertical). [onSelect] recebe 0 = todos ou n = categoria n. */
@@ -186,6 +196,7 @@ class LivePanel(private val activity: AppCompatActivity, private val root: View)
         resync()
         activity.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         playback = LivePlayback(activity, playerView, root.findViewById<SurfaceView>(R.id.mpvSurface), ui)
+        handler.removeCallbacks(tick); handler.postDelayed(tick, 30_000)
         playCurrent()
     }
 
@@ -248,13 +259,13 @@ class LivePanel(private val activity: AppCompatActivity, private val root: View)
         }
     }
 
-    private fun loadNow(pos: Int) {
+    private fun loadSchedule(pos: Int) {
         val a = adapter ?: return
         val ref = items.getOrNull(pos)?.payload as? StreamRef
         activity.lifecycleScope.launch {
-            val e = if (ref == null) null else limiter.withPermit { repo?.nowNext(ref) }
+            val list = if (ref == null) emptyList() else limiter.withPermit { repo?.schedule(ref).orEmpty() }
             if (a !== adapter) return@launch                  // a lista mudou enquanto buscava
-            a.setNow(pos, e)
+            a.setSchedule(pos, list)
             if (pos == index) showInfo(refreshOnly = true)
         }
     }
@@ -322,7 +333,6 @@ class LivePanel(private val activity: AppCompatActivity, private val root: View)
         root.findViewById<TextView>(R.id.curName).text = ""
         applyNow(null, "")
         root.findViewById<ImageView>(R.id.curLogo).setImageDrawable(null)
-        root.findViewById<LinearLayout>(R.id.epgList).removeAllViews()
     }
 
     /** Escolher o player só para este canal. */
@@ -368,66 +378,47 @@ class LivePanel(private val activity: AppCompatActivity, private val root: View)
 
     // ---------- informações do canal atual ----------
 
+    /** Programa de agora no topo: título, horário, andamento, minutos que faltam e sinopse. */
     private fun applyNow(cur: Programme?, fallback: String) {
         root.findViewById<TextView>(R.id.curProgram).text = cur?.title ?: fallback
         root.findViewById<TextView>(R.id.curTime).text =
             cur?.let { "${hm.format(it.startMs)} – ${hm.format(it.stopMs)}" } ?: ""
+        root.findViewById<TextView>(R.id.curDesc).text = cur?.desc.orEmpty()
+        val bar = root.findViewById<android.widget.ProgressBar>(R.id.curProgress)
+        val left = root.findViewById<TextView>(R.id.curRemaining)
+        if (cur != null && cur.stopMs > cur.startMs) {
+            val now = System.currentTimeMillis()
+            bar.progress = ((now - cur.startMs) * 100 / (cur.stopMs - cur.startMs)).toInt().coerceIn(0, 100)
+            bar.visibility = View.VISIBLE
+            left.text = "${((cur.stopMs - now) / 60_000L).coerceAtLeast(0)} min"
+        } else {
+            bar.visibility = View.INVISIBLE
+            left.text = ""
+        }
     }
+
+    private fun currentOf(list: List<Programme>?): Programme? = list?.let { EpgNow.from(it)?.now }
 
     private fun showInfo(refreshOnly: Boolean = false) {
         val item = playing ?: return
-        val cur = if (index >= 0) adapter?.nowOf(index)?.now else null
+        val cur = if (index >= 0) currentOf(adapter?.scheduleOf(index)) else null
         root.findViewById<TextView>(R.id.curName).text = item.title
-        applyNow(cur, item.subtitle)
+        applyNow(cur, item.subtitle.ifBlank { item.title })
         if (refreshOnly) return
 
         val logo = root.findViewById<ImageView>(R.id.curLogo)
         if (item.imageUrl.isNullOrBlank()) logo.setImageDrawable(null) else logo.load(item.imageUrl)
 
-        val box = root.findViewById<LinearLayout>(R.id.epgList)
-        box.removeAllViews()
         infoJob?.cancel()
         val ref = item.payload as? StreamRef ?: return
         infoJob = activity.lifecycleScope.launch {
             val prog = repo?.schedule(ref).orEmpty()
             if (playing?.payload !== ref) return@launch            // já trocou de canal
-            root.findViewById<LinearLayout>(R.id.epgList).apply {
-                removeAllViews()
-                if (prog.isEmpty()) addView(row("Sem programação disponível para este canal.", ""))
-                else prog.take(10).forEach { pr ->
-                    val live = pr.startMs <= System.currentTimeMillis()
-                    addView(row((if (live) "Agora · " else "") + pr.title, "${hm.format(pr.startMs)} – ${hm.format(pr.stopMs)}", live))
-                }
-            }
-            // se o "agora" ainda não tinha chegado, usa o guia completo
-            val have = if (index >= 0) adapter?.nowOf(index)?.now else null
-            if (have == null) EpgNow.from(prog)?.let {
-                if (index >= 0) adapter?.setNow(index, it)
-                applyNow(it.now, item.subtitle)
-            }
+            // o canal tocando pode ainda não ter sido carregado na grade (ou nem estar nela)
+            if (index >= 0 && adapter?.scheduleOf(index) == null) adapter?.setSchedule(index, prog)
+            applyNow(currentOf(prog), item.subtitle.ifBlank { item.title })
         }
     }
-
-    private fun row(title: String, time: String, highlight: Boolean = false): View = LinearLayout(activity).apply {
-        orientation = LinearLayout.HORIZONTAL
-        gravity = Gravity.CENTER_VERTICAL
-        setPadding(0, dp(6), 0, dp(6))
-        addView(TextView(context).apply {
-            text = "•"; setTextColor(0x99FFFFFF.toInt()); textSize = 14f
-            setPadding(0, 0, dp(10), 0)
-        })
-        addView(TextView(context).apply {
-            text = title; setTextColor(if (highlight) 0xFFFFD54F.toInt() else 0xFFFFFFFF.toInt()); textSize = 13f
-            if (highlight) setTypeface(typeface, android.graphics.Typeface.BOLD)
-            maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-        })
-        addView(TextView(context).apply {
-            text = time; setTextColor(0xB3FFFFFF.toInt()); textSize = 13f
-        })
-    }
-
-    private fun dp(v: Int) = (v * activity.resources.displayMetrics.density).toInt()
 
     // ---------- tela cheia ----------
 

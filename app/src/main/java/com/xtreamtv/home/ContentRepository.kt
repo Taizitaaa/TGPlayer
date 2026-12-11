@@ -58,6 +58,7 @@ class ContentRepository(private val ctx: Context, private val cfg: SourceConfig)
     private var xmltv: Map<String, List<Programme>>? = null
     private val epgLock = Mutex()
     private val shortEpgCache = HashMap<String, Pair<Long, EpgNow?>>()
+    private val scheduleCache = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, List<Programme>>>()
 
     /** Agora/depois de um canal ao vivo. Xtream: consulta curta por canal; M3U: guia XMLTV da lista. */
     suspend fun nowNext(ref: StreamRef): EpgNow? {
@@ -84,12 +85,15 @@ class ContentRepository(private val ctx: Context, private val cfg: SourceConfig)
     /** Próximos programas de um canal (para a lista "Programação"). */
     suspend fun schedule(ref: StreamRef): List<Programme> {
         if (ref.epgId.isBlank()) return emptyList()
+        scheduleCache[ref.epgId]?.takeIf { System.currentTimeMillis() - it.first < 5 * 60_000L }
+            ?.let { c -> return c.second.filter { it.stopMs > System.currentTimeMillis() } }
         return try {
             if (cfg.type == SourceType.XTREAM) xtream.shortEpg(ref.epgId, 12)
             else {
                 nowNext(ref)                               // garante o guia carregado
                 xmltv?.get(ref.epgId.lowercase()).orEmpty()
             }.sortedBy { it.startMs }.filter { it.stopMs > System.currentTimeMillis() }
+                .also { if (it.isNotEmpty()) scheduleCache[ref.epgId] = System.currentTimeMillis() to it }
         } catch (e: Exception) { emptyList() }
     }
 

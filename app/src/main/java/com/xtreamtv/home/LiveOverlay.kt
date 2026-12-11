@@ -25,7 +25,7 @@ class LiveOverlay(
     private val limiter = Semaphore(4)
     private var job: Job? = null
     private var items: List<HomeItem> = emptyList()
-    private var adapter: LiveChannelAdapter? = null
+    private var adapter: LiveOverlayAdapter? = null
     private var playingUrl = ""
     private var category = 0
     private var rows: List<HomeRow> = emptyList()
@@ -86,7 +86,7 @@ class LiveOverlay(
         items = (if (category == 0) rows.flatMap { it.items } else rows.getOrNull(category - 1)?.items.orEmpty())
             .filter { it.payload is StreamRef }
         val current = items.indexOfFirst { (it.payload as StreamRef).url == playingUrl }
-        val a = LiveChannelAdapter(items, ::loadNow, { pos -> val list = items; close(); onPick(list, pos) })
+        val a = LiveOverlayAdapter(items, ::loadNow, { pos -> val list = items; close(); onPick(list, pos) })
         adapter = a
         channels.adapter = a
         a.selected = current

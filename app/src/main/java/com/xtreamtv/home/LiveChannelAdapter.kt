@@ -4,7 +4,6 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
-import android.widget.ProgressBar
 import android.widget.TextView
 import androidx.recyclerview.widget.RecyclerView
 import coil3.dispose
@@ -13,21 +12,23 @@ import coil3.request.crossfade
 import com.xtreamtv.R
 
 /**
- * Lista de canais da tela Ao Vivo: logo, "N. Nome", programa de agora e barra de andamento.
- * O programa de cada canal é buscado só quando a linha aparece ([onNeedNow]).
+ * Grade de programação da aba Canais: cada linha tem número, logo e nome do canal e, ao lado, os programas
+ * em blocos proporcionais ao horário ([timeline]). A programação de cada canal é buscada só quando a linha
+ * aparece ([onNeedSchedule]).
  */
 class LiveChannelAdapter(
     private val items: List<HomeItem>,
-    private val onNeedNow: (position: Int) -> Unit,
+    private val timeline: EpgTimeline,
+    private val onNeedSchedule: (position: Int) -> Unit,
     private val onClick: (position: Int) -> Unit,
     private val onLongClick: (position: Int) -> Unit = {}
 ) : RecyclerView.Adapter<LiveChannelAdapter.VH>() {
 
     class VH(v: View) : RecyclerView.ViewHolder(v) {
+        val number: TextView = v.findViewById(R.id.chNumber)
         val logo: ImageView = v.findViewById(R.id.chLogo)
         val name: TextView = v.findViewById(R.id.chName)
-        val program: TextView = v.findViewById(R.id.chProgram)
-        val progress: ProgressBar = v.findViewById(R.id.chProgress)
+        val grid: EpgRowView = v.findViewById(R.id.chGrid)
     }
 
     private var rv: RecyclerView? = null
@@ -51,18 +52,26 @@ class LiveChannelAdapter(
             if (v >= 0) safeNotify(v)
         }
 
-    private val now = HashMap<Int, EpgNow?>()
+    private val schedules = HashMap<Int, List<Programme>>()
     private val requested = HashSet<Int>()
 
-    fun nowOf(position: Int): EpgNow? = now[position]
+    fun scheduleOf(position: Int): List<Programme>? = schedules[position]
+    fun nowOf(position: Int): EpgNow? = schedules[position]?.let { EpgNow.from(it) }
 
-    fun setNow(position: Int, e: EpgNow?) {
-        now[position] = e
+    fun setSchedule(position: Int, list: List<Programme>) {
+        schedules[position] = list
         safeNotify(position)
+    }
+
+    /** O relógio andou: redesenha as linhas visíveis (régua, linha do "agora" e blocos). */
+    fun refreshTime() {
+        val r = rv ?: return
+        for (i in 0 until r.childCount) (r.getChildAt(i).findViewById<View>(R.id.chGrid))?.invalidate()
     }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
         val h = VH(LayoutInflater.from(parent.context).inflate(R.layout.item_live_channel, parent, false))
+        h.grid.timeline = timeline
         h.itemView.setOnClickListener {
             val p = h.bindingAdapterPosition
             if (p != RecyclerView.NO_POSITION) onClick(p)
@@ -71,26 +80,24 @@ class LiveChannelAdapter(
             val p = h.bindingAdapterPosition
             if (p != RecyclerView.NO_POSITION) { onLongClick(p); true } else false
         }
+        h.itemView.setOnFocusChangeListener { v, focused ->
+            val p = h.bindingAdapterPosition
+            h.grid.highlight = focused || (p != RecyclerView.NO_POSITION && p == selected)
+        }
         return h
     }
 
     override fun onBindViewHolder(h: VH, position: Int) {
         val item = items[position]
-        h.name.text = "${position + 1}. ${item.title}"
+        h.number.text = (position + 1).toString()
+        h.name.text = item.title
         h.itemView.isActivated = position == selected
+        h.grid.highlight = h.itemView.isFocused || position == selected
         if (item.imageUrl.isNullOrBlank()) { h.logo.dispose(); h.logo.setImageDrawable(null) }
         else h.logo.load(item.imageUrl) { crossfade(false) }
 
-        val e = now[position]
-        val cur = e?.now
-        h.program.text = cur?.title ?: item.subtitle
-        if (cur != null && cur.stopMs > cur.startMs) {
-            val pct = ((System.currentTimeMillis() - cur.startMs) * 100 / (cur.stopMs - cur.startMs)).toInt()
-            h.progress.progress = pct.coerceIn(0, 100)
-            h.progress.visibility = View.VISIBLE
-        } else h.progress.visibility = View.INVISIBLE
-
-        if (!now.containsKey(position) && requested.add(position)) h.itemView.post { onNeedNow(position) }
+        h.grid.programmes = schedules[position]
+        if (!schedules.containsKey(position) && requested.add(position)) h.itemView.post { onNeedSchedule(position) }
     }
 
     override fun getItemCount() = items.size

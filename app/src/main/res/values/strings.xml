@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">Xtream TV</string>
+    <string name="epg_no_info">Sem informações</string>
 </resources>

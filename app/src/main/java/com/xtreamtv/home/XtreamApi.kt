@@ -506,7 +506,8 @@ class XtreamApi(
             val start = ts(it, "start_timestamp", "start") ?: return@mapNotNull null
             val stop = ts(it, "stop_timestamp", "end") ?: return@mapNotNull null
             val title = decode(it.str("title")).trim()
-            if (title.isBlank()) null else Programme(title, start, stop)
+            val desc = decode(it.str("description")).trim()
+            if (title.isBlank()) null else Programme(title, start, stop, desc)
         }
     }
 

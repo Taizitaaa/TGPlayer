@@ -13,7 +13,7 @@ import java.util.TimeZone
 import java.util.zip.GZIPInputStream
 
 /** Um programa da grade. Horários em milissegundos (UTC). */
-data class Programme(val title: String, val startMs: Long, val stopMs: Long)
+data class Programme(val title: String, val startMs: Long, val stopMs: Long, val desc: String = "")
 
 /** O que está passando agora e o que vem depois num canal. */
 data class EpgNow(val now: Programme?, val next: Programme?) {
@@ -44,7 +44,7 @@ object Xmltv {
     /** Baixa e interpreta as URLs, com cache em disco. Chame fora da thread principal. */
     fun load(urls: List<String>, http: OkHttpClient, cacheDir: File): Map<String, List<Programme>> {
         val key = urls.joinToString("|").hashCode().toUInt().toString(16)
-        val cache = File(cacheDir, "epg_$key.tsv")
+        val cache = File(cacheDir, "epg2_$key.tsv")
         val now = System.currentTimeMillis()
         if (cache.isFile && now - cache.lastModified() < CACHE_TTL_MS) {
             runCatching { return readCache(cache, now) }
@@ -71,7 +71,7 @@ object Xmltv {
     private fun writeCache(f: File, m: Map<String, List<Programme>>) {
         f.bufferedWriter().use { w ->
             m.forEach { (ch, l) -> l.forEach {
-                w.write("$ch\t${it.startMs}\t${it.stopMs}\t${it.title.replace('\t', ' ').replace('\n', ' ')}\n")
+                w.write("$ch\t${it.startMs}\t${it.stopMs}\t${it.title.replace('\t', ' ').replace('\n', ' ')}\t${it.desc.replace('\t', ' ').replace('\n', ' ')}\n")
             } }
         }
     }
@@ -79,11 +79,11 @@ object Xmltv {
     private fun readCache(f: File, now: Long): Map<String, List<Programme>> {
         val out = HashMap<String, MutableList<Programme>>()
         f.forEachLine { line ->
-            val p = line.split('\t', limit = 4)
-            if (p.size == 4) {
+            val p = line.split('\t', limit = 5)
+            if (p.size >= 4) {
                 val stop = p[2].toLongOrNull() ?: return@forEachLine
                 if (stop > now) out.getOrPut(p[0]) { ArrayList() } +=
-                    Programme(p[3], p[1].toLongOrNull() ?: return@forEachLine, stop)
+                    Programme(p[3], p[1].toLongOrNull() ?: return@forEachLine, stop, p.getOrNull(4).orEmpty())
             }
         }
         return out
@@ -94,7 +94,7 @@ object Xmltv {
         p.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, false)
         p.setInput(input, null)
         var inProg = false
-        var channel = ""; var start = 0L; var stop = 0L; var title = ""
+        var channel = ""; var start = 0L; var stop = 0L; var title = ""; var desc = ""
         var ev = p.eventType
         while (ev != XmlPullParser.END_DOCUMENT) {
             when (ev) {
@@ -104,14 +104,15 @@ object Xmltv {
                         channel = p.getAttributeValue(null, "channel").orEmpty().lowercase()
                         start = time(p.getAttributeValue(null, "start").orEmpty())
                         stop = time(p.getAttributeValue(null, "stop").orEmpty())
-                        title = ""
+                        title = ""; desc = ""
                     }
                     "title" -> if (inProg && title.isEmpty()) title = p.nextText()
+                    "desc" -> if (inProg && desc.isEmpty()) desc = p.nextText()
                 }
                 XmlPullParser.END_TAG -> if (p.name == "programme") {
                     inProg = false
                     if (channel.isNotEmpty() && stop > now && start < now + HORIZON_MS && title.isNotBlank())
-                        out.getOrPut(channel) { ArrayList() } += Programme(title.trim(), start, stop)
+                        out.getOrPut(channel) { ArrayList() } += Programme(title.trim(), start, stop, desc.trim().take(300))
                 }
             }
             ev = p.next()

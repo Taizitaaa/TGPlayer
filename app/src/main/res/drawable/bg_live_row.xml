@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Célula do canal na grade: lisa; mais clara com o foco ou quando é o canal que está tocando -->
 <selector xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:state_focused="true"><shape><solid android:color="#40FFFFFF" /><corners android:radius="14dp" /></shape></item>
-    <item android:state_activated="true"><shape><solid android:color="#26FFFFFF" /><corners android:radius="14dp" /></shape></item>
-    <item><shape><solid android:color="#00000000" /></shape></item>
+    <item android:state_focused="true"><shape><solid android:color="#59FFFFFF" /><corners android:radius="10dp" /></shape></item>
+    <item android:state_activated="true"><shape><solid android:color="#33FFFFFF" /><corners android:radius="10dp" /></shape></item>
+    <item><shape><solid android:color="#14FFFFFF" /><corners android:radius="10dp" /></shape></item>
 </selector>

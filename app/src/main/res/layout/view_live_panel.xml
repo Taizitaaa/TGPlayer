@@ -1,47 +1,34 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Painel de TV ao vivo embutido na Home (aba Canais): lista de canais + vídeo + programação -->
+<!-- Painel de TV ao vivo embutido na Home (aba Canais): categorias à esquerda;
+     à direita, vídeo + detalhes do programa no topo e a grade de programação por horário embaixo -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:orientation="vertical"
+    android:orientation="horizontal"
     android:paddingStart="12dp"
     android:paddingTop="6dp"
     android:paddingEnd="12dp"
     android:paddingBottom="12dp">
 
+    <!-- Lista de categorias: ao passar o foco a grade de canais muda -->
     <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1"
-        android:orientation="horizontal">
-
-    <!-- Barra lateral de categorias (estilo tvOS): ao passar o foco a lista de canais muda -->
-    <LinearLayout
-        android:layout_width="176dp"
+        android:layout_width="220dp"
         android:layout_height="match_parent"
         android:layout_marginEnd="12dp"
-        android:background="@drawable/bg_live_sidebar"
         android:orientation="vertical">
 
-        <LinearLayout
+        <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:paddingStart="20dp"
-            android:paddingTop="16dp"
+            android:paddingStart="18dp"
+            android:paddingTop="12dp"
             android:paddingEnd="16dp"
-            android:paddingBottom="6dp">
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="Canais"
-                android:textColor="#FFFFFFFF"
-                android:textSize="16sp"
-                android:textStyle="bold" />
-        </LinearLayout>
+            android:paddingBottom="8dp"
+            android:text="Canais"
+            android:textColor="#FFFFFFFF"
+            android:textSize="18sp"
+            android:textStyle="bold" />
 
         <androidx.recyclerview.widget.RecyclerView
             android:id="@+id/catStrip"
@@ -52,233 +39,203 @@
             android:paddingBottom="10dp" />
     </LinearLayout>
 
-    <!-- Coluna do meio: lista de canais (ocupa todo o espaço que sobra ao lado do vídeo) -->
     <LinearLayout
         android:layout_width="0dp"
         android:layout_height="match_parent"
         android:layout_weight="1"
         android:orientation="vertical">
 
-    <!-- Lista de canais -->
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1"
-        android:background="@drawable/bg_cat_panel"
-        android:orientation="vertical">
-
+        <!-- Topo: vídeo (16:9, a largura vem da altura: ver LivePanel) + detalhes do programa -->
         <LinearLayout
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:paddingStart="16dp"
-            android:paddingTop="14dp"
-            android:paddingEnd="16dp"
-            android:paddingBottom="8dp">
-
-            <TextView
-                android:id="@+id/listTitle"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:ellipsize="end"
-                android:singleLine="true"
-                android:text="Todos os canais"
-                android:textColor="#FFFFFFFF"
-                android:textSize="15sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/listCount"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:textColor="#99FFFFFF"
-                android:textSize="12sp" />
-        </LinearLayout>
-
-        <androidx.recyclerview.widget.RecyclerView
-            android:id="@+id/channelList"
-            android:layout_width="match_parent"
             android:layout_height="0dp"
-            android:layout_weight="1"
-            android:clipToPadding="false"
-            android:paddingBottom="8dp" />
-    </LinearLayout>
+            android:layout_weight="0.38"
+            android:orientation="horizontal">
 
-    </LinearLayout>
-
-    <!-- Vídeo + informações + programação (a largura vem do vídeo 16:9: ver LivePanel) -->
-    <LinearLayout
-        android:id="@+id/rightCol"
-        android:layout_width="360dp"
-        android:layout_height="match_parent"
-        android:layout_marginStart="12dp"
-        android:orientation="vertical">
-
-        <FrameLayout
-            android:id="@+id/videoBox"
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_gravity="end"
-            android:layout_weight="1.55"
-            android:background="@drawable/bg_live_video"
-            android:clickable="true"
-            android:clipToOutline="true"
-            android:focusable="true"
-            android:padding="3dp">
-
-            <androidx.media3.ui.PlayerView
-                android:id="@+id/livePlayer"
-                android:layout_width="match_parent"
+            <FrameLayout
+                android:id="@+id/videoBox"
+                android:layout_width="280dp"
                 android:layout_height="match_parent"
-                android:focusable="false"
-                app:resize_mode="zoom"
-                app:show_buffering="never"
-                app:use_controller="false" />
+                android:background="@drawable/bg_live_video"
+                android:clickable="true"
+                android:clipToOutline="true"
+                android:focusable="true"
+                android:padding="3dp">
 
-            <!-- mpv desenha aqui (só aparece quando o canal toca no mpv) -->
-            <SurfaceView
-                android:id="@+id/mpvSurface"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:focusable="false"
-                android:visibility="gone" />
+                <androidx.media3.ui.PlayerView
+                    android:id="@+id/livePlayer"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:focusable="false"
+                    app:resize_mode="zoom"
+                    app:show_buffering="never"
+                    app:use_controller="false" />
 
-            <TextView
-                android:id="@+id/liveMessage"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_gravity="center"
-                android:background="#99000000"
-                android:gravity="center"
-                android:padding="12dp"
-                android:textColor="#FFFFFFFF"
-                android:textSize="14sp"
-                android:visibility="gone" />
-        </FrameLayout>
-
-        <!-- Canal atual -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
-            android:background="@drawable/bg_cat_panel"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:padding="12dp">
-
-            <ImageView
-                android:id="@+id/curLogo"
-                android:layout_width="54dp"
-                android:layout_height="54dp"
-                android:background="@drawable/bg_live_logo"
-                android:importantForAccessibility="no"
-                android:padding="5dp"
-                android:scaleType="fitCenter" />
-
-            <LinearLayout
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="12dp"
-                android:layout_weight="1"
-                android:orientation="vertical">
+                <!-- mpv desenha aqui (só aparece quando o canal toca no mpv) -->
+                <SurfaceView
+                    android:id="@+id/mpvSurface"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:focusable="false"
+                    android:visibility="gone" />
 
                 <TextView
-                    android:id="@+id/curName"
+                    android:id="@+id/liveMessage"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center"
+                    android:background="#99000000"
+                    android:gravity="center"
+                    android:padding="12dp"
+                    android:textColor="#FFFFFFFF"
+                    android:textSize="14sp"
+                    android:visibility="gone" />
+            </FrameLayout>
+
+            <!-- Detalhes do programa que está passando no canal escolhido -->
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_marginStart="18dp"
+                android:layout_weight="1"
+                android:orientation="vertical"
+                android:paddingTop="2dp">
+
+                <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:ellipsize="end"
-                    android:singleLine="true"
-                    android:textColor="#FFFFFFFF"
-                    android:textSize="18sp"
-                    android:textStyle="bold" />
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <ImageView
+                        android:id="@+id/curLogo"
+                        android:layout_width="36dp"
+                        android:layout_height="24dp"
+                        android:importantForAccessibility="no"
+                        android:scaleType="fitCenter" />
+
+                    <TextView
+                        android:id="@+id/curName"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="8dp"
+                        android:ellipsize="end"
+                        android:singleLine="true"
+                        android:textColor="#CCFFFFFF"
+                        android:textSize="13sp" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="10dp"
+                        android:background="@drawable/bg_live_badge"
+                        android:paddingStart="8dp"
+                        android:paddingTop="1dp"
+                        android:paddingEnd="8dp"
+                        android:paddingBottom="1dp"
+                        android:text="● Ao vivo"
+                        android:textColor="#FFFFFFFF"
+                        android:textSize="11sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/curEngine"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="10dp"
+                        android:singleLine="true"
+                        android:textColor="#80FFFFFF"
+                        android:textSize="11sp" />
+                </LinearLayout>
 
                 <TextView
                     android:id="@+id/curProgram"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="2dp"
+                    android:layout_marginTop="6dp"
                     android:ellipsize="end"
-                    android:singleLine="true"
-                    android:textColor="#B3FFFFFF"
-                    android:textSize="13sp" />
-            </LinearLayout>
-
-            <LinearLayout
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:background="@drawable/bg_live_badge"
-                    android:paddingStart="10dp"
-                    android:paddingTop="3dp"
-                    android:paddingEnd="10dp"
-                    android:paddingBottom="3dp"
-                    android:text="● Ao vivo"
+                    android:maxLines="2"
                     android:textColor="#FFFFFFFF"
-                    android:textSize="12sp"
+                    android:textSize="24sp"
                     android:textStyle="bold" />
 
-                <TextView
-                    android:id="@+id/curEngine"
-                    android:layout_width="wrap_content"
+                <LinearLayout
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="10dp"
-                    android:textColor="#99FFFFFF"
-                    android:textSize="11sp" />
+                    android:layout_marginTop="6dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
 
                     <TextView
-                    android:id="@+id/curTime"
-                    android:layout_width="wrap_content"
+                        android:id="@+id/curTime"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:textColor="#CCFFFFFF"
+                        android:textSize="15sp" />
+
+                    <ProgressBar
+                        android:id="@+id/curProgress"
+                        style="?android:attr/progressBarStyleHorizontal"
+                        android:layout_width="90dp"
+                        android:layout_height="4dp"
+                        android:layout_marginStart="14dp"
+                        android:max="100"
+                        android:progressDrawable="@drawable/live_progress" />
+
+                    <TextView
+                        android:id="@+id/curRemaining"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="14dp"
+                        android:textColor="#CCFFFFFF"
+                        android:textSize="15sp" />
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/curDesc"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginStart="10dp"
-                    android:textColor="#FFFFFFFF"
-                    android:textSize="16sp"
-                    android:textStyle="bold" />
+                    android:layout_marginTop="8dp"
+                    android:ellipsize="end"
+                    android:maxLines="3"
+                    android:textColor="#B3FFFFFF"
+                    android:textSize="15sp" />
             </LinearLayout>
         </LinearLayout>
 
-        <!-- Programação -->
+        <!-- Régua de horários: o rótulo à esquerda mostra o dia e a hora de agora -->
         <LinearLayout
             android:layout_width="match_parent"
-            android:layout_height="0dp"
+            android:layout_height="34dp"
             android:layout_marginTop="10dp"
-            android:layout_weight="1"
-            android:background="@drawable/bg_cat_panel"
-            android:orientation="vertical"
-            android:paddingStart="16dp"
-            android:paddingTop="12dp"
-            android:paddingEnd="16dp">
+            android:orientation="horizontal">
 
             <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="Programação"
+                android:id="@+id/clockLabel"
+                android:layout_width="200dp"
+                android:layout_height="match_parent"
+                android:gravity="center_vertical"
+                android:paddingStart="6dp"
+                android:singleLine="true"
                 android:textColor="#FFFFFFFF"
                 android:textSize="15sp"
                 android:textStyle="bold" />
 
-            <ScrollView
-                android:layout_width="match_parent"
-                android:layout_height="0dp"
-                android:layout_weight="1"
-                android:focusable="false"
-                android:scrollbars="none">
-
-                <LinearLayout
-                    android:id="@+id/epgList"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:paddingTop="6dp"
-                    android:paddingBottom="8dp" />
-            </ScrollView>
+            <com.xtreamtv.home.EpgTimeBar
+                android:id="@+id/timeBar"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_marginStart="6dp"
+                android:layout_weight="1" />
         </LinearLayout>
-    </LinearLayout>
+
+        <!-- Grade de canais -->
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/channelList"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="0.62"
+            android:clipToPadding="false"
+            android:paddingBottom="8dp" />
     </LinearLayout>
 </LinearLayout>
