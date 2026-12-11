@@ -56,7 +56,7 @@ class LivePanel(private val activity: AppCompatActivity, private val root: View)
     private var index = -1                    // posição dele na lista mostrada (-1 = não está nela)
     private var infoJob: Job? = null
     private val handler = Handler(Looper.getMainLooper())
-    private val limiter = Semaphore(4)        // poucas consultas de guia ao mesmo tempo
+    private val limiter = Semaphore(8)        // poucas consultas de guia ao mesmo tempo
     private val hm = SimpleDateFormat("HH:mm", Locale.getDefault())
 
     private val catStrip: RecyclerView = root.findViewById(R.id.catStrip)
@@ -263,7 +263,7 @@ class LivePanel(private val activity: AppCompatActivity, private val root: View)
         val a = adapter ?: return
         val ref = items.getOrNull(pos)?.payload as? StreamRef
         activity.lifecycleScope.launch {
-            val list = if (ref == null) emptyList() else limiter.withPermit { repo?.schedule(ref).orEmpty() }
+            val list = if (ref == null) emptyList() else limiter.withPermit { kotlinx.coroutines.withTimeoutOrNull(10_000) { repo?.schedule(ref) }.orEmpty() }
             if (a !== adapter) return@launch                  // a lista mudou enquanto buscava
             a.setSchedule(pos, list)
             if (pos == index) showInfo(refreshOnly = true)

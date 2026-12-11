@@ -80,9 +80,8 @@ class LiveChannelAdapter(
             val p = h.bindingAdapterPosition
             if (p != RecyclerView.NO_POSITION) { onLongClick(p); true } else false
         }
-        h.itemView.setOnFocusChangeListener { v, focused ->
-            val p = h.bindingAdapterPosition
-            h.grid.highlight = focused || (p != RecyclerView.NO_POSITION && p == selected)
+        h.itemView.setOnFocusChangeListener { _, focused ->
+            h.grid.highlight = focused
         }
         return h
     }
@@ -92,7 +91,7 @@ class LiveChannelAdapter(
         h.number.text = (position + 1).toString()
         h.name.text = item.title
         h.itemView.isActivated = position == selected
-        h.grid.highlight = h.itemView.isFocused || position == selected
+        h.grid.highlight = h.itemView.isFocused
         if (item.imageUrl.isNullOrBlank()) { h.logo.dispose(); h.logo.setImageDrawable(null) }
         else h.logo.load(item.imageUrl) { crossfade(false) }
 
