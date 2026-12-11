@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
+import android.text.TextPaint
 import android.text.TextUtils
 import android.util.AttributeSet
 import android.view.View
@@ -49,7 +50,7 @@ class EpgRowView @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? = 
     var timeline: EpgTimeline? = null
 
     private val block = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = dpf(14f) }
+    private val text = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textSize = dpf(14f) }
     private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xB3FFFFFF.toInt(); strokeWidth = dpf(1.5f) }
     private val rect = RectF()
 
