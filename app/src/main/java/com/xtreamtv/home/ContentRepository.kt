@@ -73,7 +73,8 @@ class ContentRepository(private val ctx: Context, private val cfg: SourceConfig)
             } else {
                 if (m3uEpgUrls.isEmpty()) loadM3u()         // garante os endereços do guia (já vêm da cópia salva)
                 val map = epgLock.withLock {
-                    xmltv ?: withContext(Dispatchers.IO) {
+                    // NonCancellable: se quem pediu desistir (tempo), o guia termina de baixar e fica guardado para os demais
+                    xmltv ?: withContext(Dispatchers.IO + kotlinx.coroutines.NonCancellable) {
                         Xmltv.load(m3uEpgUrls, http, ctx.cacheDir)
                     }.also { xmltv = it }
                 }

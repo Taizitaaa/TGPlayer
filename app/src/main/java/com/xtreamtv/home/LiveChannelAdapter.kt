@@ -58,6 +58,20 @@ class LiveChannelAdapter(
     fun scheduleOf(position: Int): List<Programme>? = schedules[position]
     fun nowOf(position: Int): EpgNow? = schedules[position]?.let { EpgNow.from(it) }
 
+    /** A busca não terminou a tempo: a próxima vez que a linha for mostrada, busca de novo. */
+    fun allowRetry(position: Int): Boolean {
+        val n = (attempts[position] ?: 0) + 1
+        attempts[position] = n
+        if (n > 3) { schedules[position] = emptyList(); safeNotify(position); return false }   // desiste: "Sem informações"
+        requested.remove(position)
+        return true
+    }
+
+    /** Remonta a linha (se estiver visível, ela pede a programação de novo). */
+    fun refreshRow(position: Int) = safeNotify(position)
+
+    private val attempts = HashMap<Int, Int>()
+
     fun setSchedule(position: Int, list: List<Programme>) {
         schedules[position] = list
         safeNotify(position)

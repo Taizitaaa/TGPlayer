@@ -56,7 +56,7 @@ class LivePanel(private val activity: AppCompatActivity, private val root: View)
     private var index = -1                    // posição dele na lista mostrada (-1 = não está nela)
     private var infoJob: Job? = null
     private val handler = Handler(Looper.getMainLooper())
-    private val limiter = Semaphore(8)        // poucas consultas de guia ao mesmo tempo
+    private val limiter = Semaphore(4)        // poucas consultas de guia ao mesmo tempo
     private val hm = SimpleDateFormat("HH:mm", Locale.getDefault())
 
     private val catStrip: RecyclerView = root.findViewById(R.id.catStrip)
@@ -73,6 +73,16 @@ class LivePanel(private val activity: AppCompatActivity, private val root: View)
         list.itemAnimator = null
         val box = root.findViewById<View>(R.id.videoBox)
         box.setOnClickListener { openFullscreen() }
+        // cantos arredondados também no mpv: o SurfaceView precisa do próprio recorte (Android 12+)
+        root.findViewById<SurfaceView>(R.id.mpvSurface).apply {
+            val r = 14f * resources.displayMetrics.density
+            outlineProvider = object : android.view.ViewOutlineProvider() {
+                override fun getOutline(view: View, outline: android.graphics.Outline) {
+                    outline.setRoundRect(0, 0, view.width, view.height, r)
+                }
+            }
+            clipToOutline = true
+        }
         // o quadro tem sempre a proporção 16:9 da imagem: ela o preenche inteiro, sem faixas pretas;
         // a altura vem do topo da tela e os detalhes do programa ocupam o espaço ao lado.
         box.addOnLayoutChangeListener { v, _, t, _, b, _, _, _, _ ->
@@ -263,8 +273,13 @@ class LivePanel(private val activity: AppCompatActivity, private val root: View)
         val a = adapter ?: return
         val ref = items.getOrNull(pos)?.payload as? StreamRef
         activity.lifecycleScope.launch {
-            val list = if (ref == null) emptyList() else limiter.withPermit { kotlinx.coroutines.withTimeoutOrNull(10_000) { repo?.schedule(ref) }.orEmpty() }
+            // o limite agora derruba a chamada de rede de verdade (antes o execute() bloqueante ignorava o tempo)
+            val list = if (ref == null) emptyList() else limiter.withPermit { kotlinx.coroutines.withTimeoutOrNull(20_000) { repo?.schedule(ref) } }
             if (a !== adapter) return@launch                  // a lista mudou enquanto buscava
+            if (list == null) {                               // estourou o tempo: tenta de novo (até 3 vezes) se a linha ainda estiver na tela
+                if (a.allowRetry(pos)) handler.postDelayed({ if (a === adapter) a.refreshRow(pos) }, 4_000)
+                return@launch
+            }
             a.setSchedule(pos, list)
             if (pos == index) showInfo(refreshOnly = true)
         }

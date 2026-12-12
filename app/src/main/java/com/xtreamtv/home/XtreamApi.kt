@@ -55,6 +55,17 @@ class XtreamApi(
 
     private var lastFetch: Fetched? = null
 
+    /**
+     * Como execute().use{}, mas quem cancelar a coroutine (ex.: limite de tempo do EPG) também derruba a chamada de rede.
+     * Sem isso o execute() bloqueante segue até o readTimeout (90 s) e o limite de tempo não adianta nada.
+     */
+    @OptIn(kotlinx.coroutines.InternalCoroutinesApi::class)
+    private suspend fun <T> okhttp3.Call.executeCancellable(block: (okhttp3.Response) -> T): T {
+        val handle = kotlin.coroutines.coroutineContext[kotlinx.coroutines.Job]
+            ?.invokeOnCompletion(onCancelling = true) { cancel() }
+        try { return execute().use(block) } finally { handle?.dispose() }
+    }
+
     private fun Fetched.isHtml() = body.trimStart().startsWith("<")
 
     /**
@@ -66,7 +77,7 @@ class XtreamApi(
         var last: Fetched? = null
         for (ua in candidates) {
             val req = Request.Builder().url(u).apply { if (ua.isNotEmpty()) header("User-Agent", ua) }.build()
-            val f = http.newCall(req).execute().use { r ->
+            val f = http.newCall(req).executeCancellable { r ->
                 val h = r.request.url
                 val port = if (h.port != HttpUrl.defaultPort(h.scheme)) ":${h.port}" else ""
                 Fetched(r.body?.string().orEmpty(), r.code, "${h.scheme}://${h.host}$port${h.encodedPath}")

@@ -58,15 +58,14 @@ class EpgRowView @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? = 
         val tl = timeline ?: return
         val w = width.toFloat(); val h = height.toFloat()
         if (w <= 0f) return
-        val gap = dpf(2f); val radius = dpf(10f); val pad = dpf(14f)
+        val gap = dpf(3f); val radius = dpf(8f); val pad = dpf(14f)
         val list = programmes
 
         if (list.isNullOrEmpty()) {
-            if (highlight) {
-                rect.set(gap, 0f, w, h)
-                block.color = 0x40FFFFFF
-                c.drawRoundRect(rect, radius, radius, block)
-            }
+            // canal sem guia (ou ainda carregando): um bloco só, como os programas
+            rect.set(gap, 0f, w, h)
+            block.color = if (highlight) FOCUS_LIVE else LIVE
+            c.drawRoundRect(rect, radius, radius, block)
             if (list != null) {
                 text.color = 0x99FFFFFF.toInt()
                 c.drawText(context.getString(R.string.epg_no_info), pad, baseline(h), text)
@@ -79,11 +78,10 @@ class EpgRowView @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? = 
             if (x1 - x0 < dpf(4f)) continue
             rect.set(x0, 0f, x1, h)
             val live = p.startMs <= tl.now && p.stopMs > tl.now
-            // sem fundo nem borda: o cinza só aparece na linha com o foco
-            if (highlight) {
-                block.color = if (live) 0x59FFFFFF else 0x2EFFFFFF
-                c.drawRoundRect(rect, radius, radius, block)
-            }
+            // todo programa é um bloco preenchido de cantos arredondados, sem borda (o agora é um pouco mais claro;
+            // a linha com o foco fica bem mais clara)
+            block.color = if (highlight) (if (live) FOCUS_LIVE else FOCUS_NEXT) else (if (live) LIVE else NEXT)
+            c.drawRoundRect(rect, radius, radius, block)
             val avail = x1 - x0 - pad * 2
             if (avail > dpf(24f)) {
                 text.color = 0xFFFFFFFF.toInt()
@@ -99,6 +97,14 @@ class EpgRowView @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? = 
     private fun baseline(h: Float): Float {
         val fm = text.fontMetrics
         return h / 2f - (fm.ascent + fm.descent) / 2f
+    }
+
+    private companion object {
+        // brancos translúcidos sobre o fundo: repouso, programa no ar, e as duas versões com o foco
+        const val NEXT = 0x0DFFFFFF
+        const val LIVE = 0x17FFFFFF
+        const val FOCUS_NEXT = 0x38FFFFFF
+        const val FOCUS_LIVE = 0x42FFFFFF
     }
 }
 

@@ -60,7 +60,7 @@
                 android:clickable="true"
                 android:clipToOutline="true"
                 android:focusable="true"
-                android:padding="3dp">
+                android:foreground="@drawable/fg_live_video_ring">
 
                 <androidx.media3.ui.PlayerView
                     android:id="@+id/livePlayer"
@@ -69,6 +69,7 @@
                     android:focusable="false"
                     app:resize_mode="zoom"
                     app:show_buffering="never"
+                    app:surface_type="texture_view"
                     app:use_controller="false" />
 
                 <!-- mpv desenha aqui (só aparece quando o canal toca no mpv) -->
