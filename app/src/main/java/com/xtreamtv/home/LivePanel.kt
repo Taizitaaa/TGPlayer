@@ -73,16 +73,7 @@ class LivePanel(private val activity: AppCompatActivity, private val root: View)
         list.itemAnimator = null
         val box = root.findViewById<View>(R.id.videoBox)
         box.setOnClickListener { openFullscreen() }
-        // cantos arredondados também no mpv: o SurfaceView precisa do próprio recorte (Android 12+)
-        root.findViewById<SurfaceView>(R.id.mpvSurface).apply {
-            val r = 14f * resources.displayMetrics.density
-            outlineProvider = object : android.view.ViewOutlineProvider() {
-                override fun getOutline(view: View, outline: android.graphics.Outline) {
-                    outline.setRoundRect(0, 0, view.width, view.height, r)
-                }
-            }
-            clipToOutline = true
-        }
+        // cantos arredondados também no mpv: ele desenha numa TextureView, recortada pelo quadro (videoBox)
         // o quadro tem sempre a proporção 16:9 da imagem: ela o preenche inteiro, sem faixas pretas;
         // a altura vem do topo da tela e os detalhes do programa ocupam o espaço ao lado.
         box.addOnLayoutChangeListener { v, _, t, _, b, _, _, _, _ ->
@@ -205,7 +196,7 @@ class LivePanel(private val activity: AppCompatActivity, private val root: View)
         if (!visible || playback != null || playing == null) return
         resync()
         activity.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        playback = LivePlayback(activity, playerView, root.findViewById<SurfaceView>(R.id.mpvSurface), ui)
+        playback = LivePlayback(activity, playerView, root.findViewById<View>(R.id.mpvSurface), ui)
         handler.removeCallbacks(tick); handler.postDelayed(tick, 30_000)
         playCurrent()
     }

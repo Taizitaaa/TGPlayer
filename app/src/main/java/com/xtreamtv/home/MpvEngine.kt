@@ -3,8 +3,11 @@ package com.xtreamtv.home
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import android.graphics.SurfaceTexture
+import android.view.Surface
 import android.view.SurfaceHolder
 import android.view.SurfaceView
+import android.view.TextureView
 import android.view.View
 import dev.jdtech.mpv.MPVLib
 
@@ -28,7 +31,7 @@ import dev.jdtech.mpv.MPVLib
  */
 class MpvEngine(
     private val ctx: Context,
-    private val surface: SurfaceView,
+    private val surface: View,           // SurfaceView (tela cheia) ou TextureView (painel com cantos arredondados)
     private val ua: String,
     private val cb: EngineCallbacks
 ) : LiveEngine, SurfaceHolder.Callback {
@@ -44,11 +47,41 @@ class MpvEngine(
     private val prefs = ChannelPrefs(ctx)
     private var rung = DecoderRung.HW
 
+    // TextureView: ao contrário da SurfaceView, respeita o recorte de cantos arredondados do quadro
+    private var texSurface: Surface? = null
+    private val texListener = object : TextureView.SurfaceTextureListener {
+        override fun onSurfaceTextureAvailable(st: SurfaceTexture, width: Int, height: Int) {
+            texSurface?.release()
+            texSurface = Surface(st)
+            tryLoad()
+        }
+        override fun onSurfaceTextureSizeChanged(st: SurfaceTexture, width: Int, height: Int) {}
+        override fun onSurfaceTextureDestroyed(st: SurfaceTexture): Boolean {
+            teardown()
+            texSurface?.release(); texSurface = null
+            return true
+        }
+        override fun onSurfaceTextureUpdated(st: SurfaceTexture) {}
+    }
+
     init {
         active?.takeIf { it !== this }?.release()
         active = this
         surface.visibility = View.VISIBLE
-        surface.holder.addCallback(this)
+        when (surface) {
+            is SurfaceView -> surface.holder.addCallback(this)
+            is TextureView -> {
+                surface.surfaceTextureListener = texListener
+                surface.surfaceTexture?.let { texSurface = Surface(it) }
+            }
+        }
+    }
+
+    /** A superfície onde o mpv desenha, se já estiver pronta. */
+    private fun currentSurface(): Surface? = when (surface) {
+        is SurfaceView -> surface.holder.surface.takeIf { it.isValid }
+        is TextureView -> texSurface?.takeIf { it.isValid }
+        else -> null
     }
 
     override fun play(url: String) {
@@ -79,8 +112,12 @@ class MpvEngine(
         if (released) return
         released = true
         handler.removeCallbacksAndMessages(null)
-        surface.holder.removeCallback(this)
+        when (surface) {
+            is SurfaceView -> surface.holder.removeCallback(this)
+            is TextureView -> surface.surfaceTextureListener = null
+        }
         teardown()
+        texSurface?.release(); texSurface = null
         if (active === this) active = null
     }
 
@@ -92,7 +129,7 @@ class MpvEngine(
     private fun tryLoad() {
         if (released) return
         val u = url ?: return
-        if (!surface.holder.surface.isValid) return          // o surfaceCreated chama de novo
+        if (currentSurface() == null) return                 // o surfaceCreated / onSurfaceTextureAvailable chama de novo
         if (!coreUp && !initCore()) return
         ready = false
         loadAt = System.currentTimeMillis()
@@ -123,7 +160,7 @@ class MpvEngine(
             m.setOptionString("demuxer-readahead-secs", "8")
             m.setOptionString("alang", "pt,por")
             m.setOptionString("sid", "no")
-            m.attachSurface(surface.holder.surface)            // define o "wid": antes do init()
+            m.attachSurface(currentSurface() ?: error("sem superfície"))            // define o "wid": antes do init()
             m.init()
             coreUp = true
             true

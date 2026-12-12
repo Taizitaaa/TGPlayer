@@ -44,7 +44,7 @@ class EpgRowView @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? = 
 
     /** null = ainda carregando; vazio = canal sem guia. */
     var programmes: List<Programme>? = null
-        set(v) { field = v; invalidate() }
+        set(v) { field = v?.flattened(); invalidate() }
     var highlight = false
         set(v) { if (field != v) { field = v; invalidate() } }
     var timeline: EpgTimeline? = null
@@ -86,8 +86,11 @@ class EpgRowView @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? = 
             if (avail > dpf(24f)) {
                 text.color = 0xFFFFFFFF.toInt()
                 // programa que começou antes da janela: o texto começa na borda esquerda visível
-                val label = TextUtils.ellipsize(p.title, text, avail, TextUtils.TruncateAt.END).toString()
+                val label = TextUtils.ellipsize(p.title.replace('\n', ' '), text, avail, TextUtils.TruncateAt.END).toString()
+                c.save()
+                c.clipRect(x0, 0f, x1, h)                           // o título nunca passa do próprio bloco
                 c.drawText(label, x0 + pad, baseline(h), text)
+                c.restore()
             }
         }
         val nx = tl.frac(tl.now) * w

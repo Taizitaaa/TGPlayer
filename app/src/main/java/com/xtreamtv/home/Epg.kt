@@ -15,6 +15,25 @@ import java.util.zip.GZIPInputStream
 /** Um programa da grade. Horários em milissegundos (UTC). */
 data class Programme(val title: String, val startMs: Long, val stopMs: Long, val desc: String = "")
 
+/**
+ * Deixa a grade sem sobreposição: ordena por início, descarta programas inválidos (fim <= início) e duplicados
+ * com o mesmo início, e quando um programa começa antes do anterior terminar, encurta o anterior.
+ * Guias com horários repetidos/cruzados faziam os títulos serem desenhados um em cima do outro.
+ */
+fun List<Programme>.flattened(): List<Programme> {
+    val out = ArrayList<Programme>(size)
+    for (p in sortedWith(compareBy({ it.startMs }, { it.stopMs }))) {
+        if (p.stopMs <= p.startMs) continue
+        val last = out.lastOrNull()
+        when {
+            last == null || p.startMs >= last.stopMs -> out += p
+            p.startMs == last.startMs -> {}                         // duplicado no mesmo início: mantém o primeiro
+            else -> { out[out.lastIndex] = last.copy(stopMs = p.startMs); out += p }
+        }
+    }
+    return out
+}
+
 /** O que está passando agora e o que vem depois num canal. */
 data class EpgNow(val now: Programme?, val next: Programme?) {
     fun text(): String {

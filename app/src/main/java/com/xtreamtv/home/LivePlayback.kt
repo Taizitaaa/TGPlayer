@@ -17,7 +17,7 @@ import androidx.media3.ui.PlayerView
 class LivePlayback(
     private val activity: AppCompatActivity,
     private val exoView: PlayerView,
-    private val mpvSurface: SurfaceView,
+    private val mpvSurface: View,
     private val ui: Ui
 ) {
     interface Ui {

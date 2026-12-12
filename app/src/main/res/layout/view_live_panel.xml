@@ -73,7 +73,7 @@
                     app:use_controller="false" />
 
                 <!-- mpv desenha aqui (só aparece quando o canal toca no mpv) -->
-                <SurfaceView
+                <TextureView
                     android:id="@+id/mpvSurface"
                     android:layout_width="match_parent"
                     android:layout_height="match_parent"

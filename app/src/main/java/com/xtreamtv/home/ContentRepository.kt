@@ -93,7 +93,7 @@ class ContentRepository(private val ctx: Context, private val cfg: SourceConfig)
             else {
                 nowNext(ref)                               // garante o guia carregado
                 xmltv?.get(ref.epgId.lowercase()).orEmpty()
-            }.sortedBy { it.startMs }.filter { it.stopMs > System.currentTimeMillis() }
+            }.flattened().filter { it.stopMs > System.currentTimeMillis() }
                 .also { if (it.isNotEmpty()) scheduleCache[ref.epgId] = System.currentTimeMillis() to it }
         } catch (e: Exception) { emptyList() }
     }
